@@ -275,6 +275,8 @@ find_obj_by_prop, get_obj_by_prop and remove_obj_by_prop are assigned directly o
 
 ## Music theory and data
 
+Status on 2026-12-09, after phase P1: the tests asked for under THY-01, THY-02, THY-03, THY-05, THY-06, THY-07 and THY-08 exist, in `src/core/pitch`, `src/core/theory` and `tests/legacy/theory-parity.test.ts`, and pass. THY-09 was closed in P2. Two things remain for P5, where the widgets are built: THY-04 needs the owner's decision on the staff in pentatonic mode, and the second half of THY-03, the chord names on the player's cards, is fixed when the card view takes its names from the key's spelling.
+
 | Id | Severity | Reach | Defect | Fixed in | How |
 |---|---|---|---|---|---|
 | THY-01 | medium | App | A custom tuning typed in lowercase, with Cb/Fb, a negative octave or no octave digits breaks the fretboard and drops its highlights. | P1 | Design and test |

@@ -4,9 +4,19 @@
  * A written pitch is a letter with accidentals ("C", "Bb", "F#"), optionally
  * followed by an octave ("C4" is middle C, MIDI note 60). The octave belongs to
  * the letter, as in scientific pitch notation: "Cb4" is the B just below "C4".
+ *
+ * Every note name is read by the one reader in this file and written by the
+ * one formatter, so a name is never rewritten as text.
  */
 
-import type { AccidentalStyle, MidiNote, PitchClass } from './types.ts';
+import type {
+  AccidentalStyle,
+  MidiNote,
+  NoteLetter,
+  PitchClass,
+  SpelledNote,
+  SpelledPitch,
+} from './types.ts';
 
 /** The lowest MIDI note. */
 export const MIDI_MIN = 0;
@@ -16,16 +26,31 @@ export const MIDI_MAX = 127;
 
 const SEMITONES_PER_OCTAVE = 12;
 
+/** The seven letters in the order of a scale that starts on C. */
+export const NOTE_LETTERS: readonly NoteLetter[] = Object.freeze([
+  'C',
+  'D',
+  'E',
+  'F',
+  'G',
+  'A',
+  'B',
+]);
+
+const LETTER_SEMITONES: Readonly<Record<NoteLetter, number>> = {
+  C: 0,
+  D: 2,
+  E: 4,
+  F: 5,
+  G: 7,
+  A: 9,
+  B: 11,
+};
+
 /** H is the German name of B natural; both legacy apps accept it. */
-const LETTER_SEMITONES: ReadonlyMap<string, number> = new Map([
-  ['C', 0],
-  ['D', 2],
-  ['E', 4],
-  ['F', 5],
-  ['G', 7],
-  ['A', 9],
-  ['B', 11],
-  ['H', 11],
+const LETTER_OF_CHARACTER: ReadonlyMap<string, NoteLetter> = new Map([
+  ...NOTE_LETTERS.map((letter): [string, NoteLetter] => [letter, letter]),
+  ['H', 'B'],
 ]);
 
 const ACCIDENTAL_SEMITONES: ReadonlyMap<string, number> = new Map([
@@ -35,35 +60,55 @@ const ACCIDENTAL_SEMITONES: ReadonlyMap<string, number> = new Map([
   ['♭', -1],
 ]);
 
-const SHARP_NAMES: readonly string[] = [
-  'C',
-  'C#',
-  'D',
-  'D#',
-  'E',
-  'F',
-  'F#',
-  'G',
-  'G#',
-  'A',
-  'A#',
-  'B',
-];
+const SHARP = '#';
+const FLAT = 'b';
 
-const FLAT_NAMES: readonly string[] = [
-  'C',
-  'Db',
-  'D',
-  'Eb',
-  'E',
-  'F',
-  'Gb',
-  'G',
-  'Ab',
-  'A',
-  'Bb',
-  'B',
-];
+/** The pitch written on a letter with no accidental, e.g. natural('C'). */
+export function natural(letter: NoteLetter): SpelledPitch {
+  return Object.freeze({ letter, alteration: 0 });
+}
+
+/** The pitch written on a letter with one sharp, e.g. sharp('F') for F sharp. */
+export function sharp(letter: NoteLetter): SpelledPitch {
+  return Object.freeze({ letter, alteration: 1 });
+}
+
+/** The pitch written on a letter with one flat, e.g. flat('B') for B flat. */
+export function flat(letter: NoteLetter): SpelledPitch {
+  return Object.freeze({ letter, alteration: -1 });
+}
+
+/** The twelve pitch classes with the black keys written as sharps. */
+const SHARP_SPELLINGS: readonly SpelledPitch[] = Object.freeze([
+  natural('C'),
+  sharp('C'),
+  natural('D'),
+  sharp('D'),
+  natural('E'),
+  natural('F'),
+  sharp('F'),
+  natural('G'),
+  sharp('G'),
+  natural('A'),
+  sharp('A'),
+  natural('B'),
+]);
+
+/** The twelve pitch classes with the black keys written as flats. */
+const FLAT_SPELLINGS: readonly SpelledPitch[] = Object.freeze([
+  natural('C'),
+  flat('D'),
+  natural('D'),
+  flat('E'),
+  natural('E'),
+  natural('F'),
+  flat('G'),
+  natural('G'),
+  flat('A'),
+  natural('A'),
+  flat('B'),
+  natural('B'),
+]);
 
 const OCTAVE_PATTERN = /^-?\d+$/;
 
@@ -109,42 +154,117 @@ export function midiNote(pitchClass: PitchClass, octave: number): MidiNote | nul
   return isMidiNote(note) ? note : null;
 }
 
-/** A written pitch read from the start of a text. */
-interface Spelling {
-  /** Semitones above the C of the letter's octave; negative for "Cb", twelve for "B#". */
-  readonly semitones: number;
+// ---------------------------------------------------------------------------
+// Spelled pitches: reading and writing names
+// ---------------------------------------------------------------------------
+
+/**
+ * How far a spelled pitch lies above the C of its letter's octave, in
+ * semitones: -1 for "Cb" and 12 for "B#", which is why the octave of a
+ * spelled note belongs to its letter.
+ */
+export function semitonesOfSpelled(pitch: SpelledPitch): number {
+  return LETTER_SEMITONES[pitch.letter] + pitch.alteration;
+}
+
+/** The pitch class a spelled pitch names: 5 for both "F" and "E#". */
+export function pitchClassOfSpelled(pitch: SpelledPitch): PitchClass {
+  return pitchClassOf(semitonesOfSpelled(pitch));
+}
+
+/** The MIDI note a spelled note names; null when it lies outside 0..127. */
+export function midiNoteOfSpelled(note: SpelledNote): MidiNote | null {
+  const number = noteNumber(semitonesOfSpelled(note), note.octave);
+  return isMidiNote(number) ? number : null;
+}
+
+/** True when two pitches are written the same way: same letter, same accidentals. */
+export function sameSpelling(a: SpelledPitch, b: SpelledPitch): boolean {
+  return a.letter === b.letter && a.alteration === b.alteration;
+}
+
+/** A spelled pitch read from the start of a text. */
+interface PitchRead {
+  readonly pitch: SpelledPitch;
   /** Whatever follows the letter and its accidentals. */
   readonly remainder: string;
 }
 
-function readSpelling(text: string): Spelling | null {
+function readSpelledPitch(text: string): PitchRead | null {
   const trimmed = text.trim();
-  const letterSemitones = LETTER_SEMITONES.get(trimmed.charAt(0).toUpperCase());
-  if (letterSemitones === undefined) {
+  const letter = LETTER_OF_CHARACTER.get(trimmed.charAt(0).toUpperCase());
+  if (letter === undefined) {
     return null;
   }
-  let semitones = letterSemitones;
+  let alteration = 0;
   let position = 1;
   let accidental = ACCIDENTAL_SEMITONES.get(trimmed.charAt(position));
   while (accidental !== undefined) {
-    semitones += accidental;
+    alteration += accidental;
     position += 1;
     accidental = ACCIDENTAL_SEMITONES.get(trimmed.charAt(position));
   }
-  return { semitones, remainder: trimmed.slice(position) };
+  return { pitch: { letter, alteration }, remainder: trimmed.slice(position) };
 }
 
 /**
- * Parses a pitch without octave: a letter A-G or H in either case, then any
+ * Reads a pitch without octave: a letter A-G or H in either case, then any
  * number of sharps ("#" or the sharp sign) and flats ("b" or the flat sign).
  * "b" alone is the note B, "bb" is B flat. Null for anything else.
  */
-export function parsePitchClass(text: string): PitchClass | null {
-  const spelling = readSpelling(text);
-  if (spelling === null || spelling.remainder !== '') {
+export function parseSpelledPitch(text: string): SpelledPitch | null {
+  const read = readSpelledPitch(text);
+  return read === null || read.remainder !== '' ? null : read.pitch;
+}
+
+/**
+ * Reads a pitch with octave, e.g. "C4", "Bb3" or "C-1", keeping how it is
+ * written. The octave is a whole number of any size; whether the note can be
+ * played is for midiNoteOfSpelled to say. Null when the text is not such a name.
+ */
+export function parseSpelledNote(text: string): SpelledNote | null {
+  const read = readSpelledPitch(text);
+  if (read === null || !OCTAVE_PATTERN.test(read.remainder)) {
     return null;
   }
-  return pitchClassOf(spelling.semitones);
+  return { ...read.pitch, octave: Number(read.remainder) };
+}
+
+/** Writes a spelled pitch with "#" and "b", e.g. "E#", "Bb" or "F##". */
+export function formatSpelledPitch(pitch: SpelledPitch): string {
+  const sign = pitch.alteration < 0 ? FLAT : SHARP;
+  return `${pitch.letter}${sign.repeat(Math.abs(pitch.alteration))}`;
+}
+
+/** Writes a spelled note with its octave, e.g. "Cb4". */
+export function formatSpelledNote(note: SpelledNote): string {
+  return `${formatSpelledPitch(note)}${note.octave}`;
+}
+
+/**
+ * A pitch class as it is written with sharps or with flats.
+ * @throws RangeError when the value is not a pitch class.
+ */
+export function spellPitchClass(pitchClass: PitchClass, style: AccidentalStyle): SpelledPitch {
+  const spellings = style === 'flats' ? FLAT_SPELLINGS : SHARP_SPELLINGS;
+  const spelling = spellings[pitchClass];
+  if (spelling === undefined) {
+    throw new RangeError(`A pitch class is an integer from 0 to 11, got ${pitchClass}`);
+  }
+  return spelling;
+}
+
+// ---------------------------------------------------------------------------
+// Names to numbers and back
+// ---------------------------------------------------------------------------
+
+/**
+ * Parses a pitch without octave into its pitch class; see parseSpelledPitch
+ * for what is read. Null for anything else.
+ */
+export function parsePitchClass(text: string): PitchClass | null {
+  const pitch = parseSpelledPitch(text);
+  return pitch === null ? null : pitchClassOfSpelled(pitch);
 }
 
 /**
@@ -152,12 +272,8 @@ export function parsePitchClass(text: string): PitchClass | null {
  * when the text is not such a name or the note lies outside 0..127.
  */
 export function parseNoteName(text: string): MidiNote | null {
-  const spelling = readSpelling(text);
-  if (spelling === null || !OCTAVE_PATTERN.test(spelling.remainder)) {
-    return null;
-  }
-  const note = noteNumber(spelling.semitones, Number(spelling.remainder));
-  return isMidiNote(note) ? note : null;
+  const note = parseSpelledNote(text);
+  return note === null ? null : midiNoteOfSpelled(note);
 }
 
 /**
@@ -168,12 +284,7 @@ export function formatPitchClass(
   pitchClass: PitchClass,
   style: AccidentalStyle = 'sharps',
 ): string {
-  const names = style === 'flats' ? FLAT_NAMES : SHARP_NAMES;
-  const name = names[pitchClass];
-  if (name === undefined) {
-    throw new RangeError(`A pitch class is an integer from 0 to 11, got ${pitchClass}`);
-  }
-  return name;
+  return formatSpelledPitch(spellPitchClass(pitchClass, style));
 }
 
 /**

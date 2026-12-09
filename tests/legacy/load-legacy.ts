@@ -306,6 +306,28 @@ const PAGE_STUB_SOURCE: string = String.raw`
 
     chordNoteNames: ({ root, quality }) => get_chord(root, quality),
 
+    // What comptoolsTheory.get_scale_data puts on the page: get_scale, then flats where the circle asks for them.
+    theoryScale: ({ root, scale, useFlats }) => {
+      const data = get_scale(root, scale);
+      return {
+        notes: useFlats ? sharps2flats(data.notes) : data.notes,
+        missingDegrees: data.missing_degrees,
+      };
+    },
+
+    // What processTuningString makes of a tuning, as the MIDI notes of its strings in the order written.
+    tuningNotes: ({ tuning }) => {
+      const notes = [];
+      // The legacy loop leaves this shared pattern half-way through a text when it throws.
+      note_tuning_parser_g.lastIndex = 0;
+      let match = note_tuning_parser_g.exec(tuning);
+      while (match !== null) {
+        notes.push(get_semitone_distance(flats2sharps(match[0])) + 11);
+        match = note_tuning_parser_g.exec(tuning);
+      }
+      return notes;
+    },
+
     // The expression the legacy MIDI player uses in sendOnOffMessage and its siblings.
     midiByte: ({ note }) => get_semitone_distance(note) + 11,
 
@@ -484,6 +506,13 @@ export interface LegacyPlayOptions {
   readonly tempoBpm: number;
 }
 
+/** A scale as the legacy theory widget holds it. */
+export interface LegacyTheoryScale {
+  readonly notes: readonly string[];
+  /** The degrees a pentatonic scale leaves out, counted from 1. */
+  readonly missingDegrees: readonly number[];
+}
+
 /** The legacy script, as far as the parity tests question it. */
 export interface LegacyApp {
   /** A top-level variable of the script, e.g. "chord_structures". */
@@ -492,6 +521,14 @@ export interface LegacyApp {
   chordNotes(root: string, quality: string, octave: number): readonly string[];
   /** get_chord: the notes of a chord without octaves, e.g. ["C", "E", "G"]. */
   chordNoteNames(root: string, quality: string): readonly string[];
+  /**
+   * The scale the legacy theory widget shows for a key of its circle of
+   * fifths: get_scale, with sharps turned into flats for the keys the circle
+   * marks as flat.
+   */
+  theoryScale(root: string, scale: string, useFlats: boolean): LegacyTheoryScale;
+  /** The MIDI notes the legacy fretboard gives the strings of a tuning, in the order written. */
+  tuningNotes(tuning: string): readonly number[];
   /** The note byte the legacy MIDI player sends for a name such as "C#3". */
   midiByte(note: string): number;
   /** get_duration_in_seconds for a length such as "1/4" at the given tempo. */
@@ -544,6 +581,8 @@ export function loadLegacy(): LegacyApp {
     read: (name) => ask('read', { name }),
     chordNotes: (root, quality, octave) => ask('chordNotes', { root, quality, octave }),
     chordNoteNames: (root, quality) => ask('chordNoteNames', { root, quality }),
+    theoryScale: (root, scale, useFlats) => ask('theoryScale', { root, scale, useFlats }),
+    tuningNotes: (tuning) => ask('tuningNotes', { tuning }),
     midiByte: (note) => ask('midiByte', { note }),
     durationInSeconds: (text, tempoBpm) => ask('durationInSeconds', { text, tempo: tempoBpm }),
     parseChordPlayer: (chords, options) =>

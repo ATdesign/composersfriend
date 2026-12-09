@@ -11,9 +11,9 @@ import {
   parseNoteName,
 } from '../../pitch/pitch.ts';
 import type { MidiNote } from '../../pitch/types.ts';
+import { accepted, refused } from '../../result.ts';
 import { duration, NOTE_DURATION_LADDER } from '../../time/duration.ts';
 import { formatFraction } from '../../time/fraction.ts';
-import { accepted, refused } from '../result.ts';
 import type { Result, SequencerConfig, Step, StepDraft, StepKind } from '../types.ts';
 import { formatEntryWords, parseEntryDuration, parseEntryFlags } from './entry-text.ts';
 

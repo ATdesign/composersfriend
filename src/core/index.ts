@@ -1,7 +1,8 @@
 /**
  * The public surface of the headless core. Import from here; anything not
  * listed is internal and may change without notice. The test helpers (fake
- * transport, recording sink) have their own entry: ./testing/index.ts.
+ * transport, recording sink, notes and keys by name) have their own entry:
+ * ./testing/index.ts.
  */
 
 // Signals: change notification
@@ -18,21 +19,44 @@ export {
   parseChordQuality,
 } from './pitch/chords.ts';
 export {
+  flat,
   formatNoteName,
   formatPitchClass,
+  formatSpelledNote,
+  formatSpelledPitch,
   isMidiNote,
   isPitchClass,
   MIDI_MAX,
   MIDI_MIN,
   midiNote,
+  midiNoteOfSpelled,
+  NOTE_LETTERS,
+  natural,
   octaveOf,
   parseNoteName,
   parsePitchClass,
+  parseSpelledNote,
+  parseSpelledPitch,
   pitchClassOf,
+  pitchClassOfSpelled,
+  sameSpelling,
+  semitonesOfSpelled,
+  sharp,
+  spellPitchClass,
   transpose,
   transposePitches,
 } from './pitch/pitch.ts';
-export type { AccidentalStyle, MidiNote, PitchClass } from './pitch/types.ts';
+export type {
+  AccidentalStyle,
+  MidiNote,
+  NoteLetter,
+  PitchClass,
+  SpelledNote,
+  SpelledPitch,
+} from './pitch/types.ts';
+
+// Results: a value, or the reason why there is none
+export type { Result } from './result.ts';
 
 // Sequencer: document, commands, store
 export type { InitialStateOptions } from './sequencer/commands.ts';
@@ -95,7 +119,6 @@ export type {
   Recorder,
   RecorderOptions,
   RecorderState,
-  Result,
   Sequence,
   SequenceDraft,
   SequenceId,
@@ -114,6 +137,36 @@ export type {
   TextIssue,
   TransportPort,
 } from './sequencer/types.ts';
+
+// Theory: keys, scales, how notes are written, the chords of a key, tunings
+export type { DiatonicChord, DiatonicChordSize } from './theory/diatonic.ts';
+export { diatonicChords } from './theory/diatonic.ts';
+export type { KeyMode } from './theory/key-degrees.ts';
+export type { CirclePosition, Key, KeySignature } from './theory/keys.ts';
+export {
+  CIRCLE_OF_FIFTHS,
+  createKey,
+  formatKey,
+  keyOnPitchClass,
+  keyScale,
+  keySignature,
+  parseKey,
+  relativeKey,
+  sameKey,
+  transposeKey,
+} from './theory/keys.ts';
+export type { Scale, ScaleType } from './theory/scales.ts';
+export { findScaleType, scaleOf, scalePitchClasses, scaleTypes } from './theory/scales.ts';
+export type { PitchSpelling } from './theory/spelling.ts';
+export {
+  formatChordName,
+  keySpelling,
+  spellNoteIn,
+  spellPitchClassIn,
+  styleSpelling,
+} from './theory/spelling.ts';
+export type { Tuning, TuningPreset } from './theory/tunings.ts';
+export { formatTuning, parseTuning, TUNING_PRESETS } from './theory/tunings.ts';
 
 // Time: exact fractions, durations, ladders, tempo
 export type { Duration, DurationLadder } from './time/duration.ts';

@@ -22,5 +22,8 @@
     "fast-check": "^4.11.0",
     "typescript": "~7.0.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "tonal": "6.19.1"
   }
 }

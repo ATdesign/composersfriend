@@ -56,6 +56,7 @@ Not built yet:
 
 1. **The copyright line of the licence file.** MIT needs a year and the name of the copyright holder.
 2. **What else outside pages take from this site.** The old script needs D3, Tone.js and the other vendored libraries, and fetches the three SVG files. Whether outside pages load those from this site decides which of them must stay served after cut-over. To settle before P6.
+3. **The key signature in pentatonic mode.** The old staff shows one accidental fewer when the pentatonic scale is switched on (audit entry THY-04). The core gives the signature of the key whatever scale is shown, which is how notation works; if the old display was wanted, the widget can count the accidentals of the shown notes instead. To settle in P5, when the staff is drawn.
 
 ## 3. Target architecture
 
@@ -65,12 +66,12 @@ Not built yet:
 src/
   core/          headless: no DOM, no audio library, no MIDI
     time/        exact fractions, durations, ladders, tempo
-    pitch/       MIDI notes, pitch classes, note names, chord table
-    theory/      scales, keys, spelling, tunings                      (P1)
+    pitch/       MIDI notes, pitch classes, note names as written, chord table
+    theory/      keys, scales, spelling, the chords of a key, tunings
     sequencer/   steps, store, commands, compiler, player, text, recording
     instruments/ fretboard, keyboard and fingering models             (P3)
     bus/         typed signals: note picks, highlights, playhead      (P3)
-    testing/     fake transport and recording sink for tests
+    testing/     fake transport, recording sink, notes and keys by name
   audio/         Tone.js transport and sinks, Web MIDI output         (P4)
   ui/            Lit custom elements, SVG drawn by code               (P5)
   app/           Composer's Friend, the demo application              (P6)
@@ -82,10 +83,11 @@ tests/
 
 Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `sax` import all three.
 
-Two mechanisms enforce this, so it cannot erode quietly:
+Three mechanisms enforce this, so it cannot erode quietly:
 
 - `core` is compiled without the DOM type library, so `document`, `window`, `setTimeout` and `console` are compile errors there.
 - A lint rule bans the same globals in `core`.
+- A lint rule allows `tonal` to be imported by one file only, `src/core/theory/tonal-adapter.ts`.
 
 ### 3.2 Open ends
 
@@ -104,9 +106,33 @@ Each row is a seam that exists so a feature can be added without touching the re
 | Undo and redo | A history list around the store | Every edit is a command returning a new immutable state |
 | Tracks and arrangement | A layer that references sequences | Deferred on purpose; `Sequence` stays the unit |
 
+### 3.3 The theory layer
+
+Built in P1. Source: `src/core/theory/` and, for note names, `src/core/pitch/pitch.ts`.
+
+- **Written notes.** A pitch class says which key of the piano is meant; a spelled pitch also says how it is written (E sharp and F are one pitch class and two spellings). Every note name is read by one reader and written by one formatter, so a name is never rewritten as text. This removes the family of sharp/flat conversion bugs.
+- **Keys.** A key is a tonic as written, and a mode. Its scale, its signature and its relative key are worked out from those two. A key exists when its scale needs no double accidental, which leaves the keys with up to seven sharps or flats. The circle of fifths is a table of the 24 keys the apps offer.
+- **Spelling.** For a key, each of the twelve pitch classes has one name: the seven notes of the key as its scale writes them, the rest on the key's side (sharps or flats). In a minor key the raised sixth and seventh keep the letters of the scale (C sharp, not D flat, in D minor). Fretboard, keyboard and chord names all take their names from this one table.
+- **Scales.** 110 scale types come from `tonal`'s catalogue, found by name or alias. Each tone knows the degree it stands on, which is what a view needs to leave gaps for a pentatonic scale.
+- **Chords of a key.** Triads or seventh chords on the seven degrees, with roman numerals, in the app's own chord types, and with roots spelled as the key spells them. A minor key uses its natural scale, as the old chart does.
+- **Tunings.** A parser that returns a whole tuning or a reason, never half a tuning; a formatter; and the 19 preset tunings as a table.
+- **Transposing instruments.** A key can be moved by semitones; the answer is always one of the circle's 24 keys, so an alto saxophone part in concert B major is written in A flat major, not in G sharp major with eight sharps.
+
+How `tonal` is used: it writes a note on the right letter (a major seventh above F sharp is E sharp) and it supplies the scale catalogue. One adapter file talks to it and turns its answers into this library's own data. The chord types, the degrees of a key and the tunings are in-house tables.
+
+| Legacy behaviour | New behaviour |
+|---|---|
+| F sharp major and E flat minor repeat a letter (F for E sharp, B for C flat) | Every key uses each letter once |
+| The chord chart writes sharps in flat keys (A sharp major in the key of F) | Chords are written as their key writes them |
+| A custom tuning in small letters, with C flat or a negative octave, breaks the fretboard | It is read as written |
+| A tuning without octaves gives an empty board; "E10" is read as E1 | Both are turned down with a reason |
+| An unknown root gives a scale with a hole in it | It is turned down |
+
+Not in P1: chord detection from picked notes, which `tonal` can do and no widget asks for yet.
+
 ## 4. The sequencer core
 
-Built first, on the owner's request, and verified on 2026-12-09: typecheck and lint are clean, 1,240 tests pass, and every line of `src/core` is covered. Source: `src/core/sequencer/`; public surface: `src/core/index.ts`.
+Built first, on the owner's request, and verified on 2026-12-09 with the 1,240 tests of that day: typecheck and lint are clean, and every line of `src/core` is covered. Source: `src/core/sequencer/`; public surface: `src/core/index.ts`.
 
 ### 4.1 Model
 
@@ -185,8 +211,8 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 
 | Phase | Scope | Size | Done when |
 |---|---|---|---|
-| **P0 Foundations** | Toolchain, lint and type boundaries, CI workflow, legacy oracle harness | S | CI runs typecheck, lint and tests on every push. *Toolchain, boundaries and the oracle harness (`tests/legacy/`) are done; CI is not.* |
-| **P1 Theory** | `core/theory` over the `tonal` library: note spelling, scales, keys, key signatures, diatonic chords; in-house tuning parser and presets | M | Every scale and key spells correctly against reference tables; all legacy tunings parse; property tests pass. *Note names, MIDI numbers and the chord table are done as part of P2.* |
+| **P0 Foundations** | Toolchain, lint and type boundaries, CI workflow, legacy oracle harness | S | CI runs typecheck, lint and tests on every push. *Done. The workflow (`.github/workflows/ci.yml`) is written and its three commands pass locally; it has not run on GitHub yet, because nothing has been pushed.* |
+| **P1 Theory** | `core/theory` over the `tonal` library: note spelling, scales, keys, key signatures, diatonic chords; in-house tuning parser and presets | M | Every scale and key spells correctly against reference tables; all legacy tunings parse; property tests pass. *Done on 2026-12-09: section 3.3.* |
 | **P2 Sequencer core** | Section 4 | M | Tie rules, state machine and text formats are covered by unit, property and parity tests. *Done, including the three additions decided on 2026-12-09: preview, the take view while recording, and part labels by position.* |
 | **P3 Instruments and bus** | Fretboard and keyboard models (pitch at string and fret, key layout, position range as fret indices), typed signals for picks, highlights and playhead | M | Models are tested without a DOM; a highlight set and a pick set fully describe what a view must draw |
 | **P4 Audio and MIDI** | Tone.js 15 transport and synth sinks, a sampled-piano voice from the Salamander mp3 set loaded on demand, Web MIDI output with opt-in start, timeout, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load |
@@ -232,9 +258,10 @@ Coverage thresholds apply to `src/core` (95% statements, 90% branches). The mode
 | Tone.js 15 changes calls the old code relies on (`PolySynth` arguments, `toMaster`) | Tone is touched in one adapter folder; the player is tested against a fake transport |
 | A MIDI driver stalls the browser while listing devices (seen with a Bluetooth LE driver on Windows) | Page code cannot fix this; it can avoid it: never request MIDI at load, race the request against a timeout, show a hint |
 | A sink must drop queued calls on "all notes off" (previews queue their release), and cancelling queued Web MIDI messages is not reliably available in browsers | Unverified until P4. If it cannot be relied on, the MIDI sink times releases itself instead of queueing them |
+| The size `tonal` adds to the bundle has not been measured (the 15 KB figure is an estimate) | Measure when the build exists (P6). One file imports `tonal`, so moving to its smaller sub-packages is a one-file change |
 | Visual drift when SVG assets are redrawn by code | Screenshot comparison against the old drawings before the old files are deleted |
 | The two apps fork again | One repository and one library, both apps built from it, no copied files |
 
 ## 10. Sources
 
-Versions were read from the npm registry on 2026-12-09. TypeScript 7.0.2, Vitest 5.1.2, fast-check 4.11.0 and Biome 2.6.10 are installed and running in this branch. The view-layer, toolchain and library comparisons rest on documentation and the registry; no candidate framework was run.
+Versions were read from the npm registry on 2026-12-09. TypeScript 7.0.2, Vitest 5.1.2, fast-check 4.11.0, Biome 2.6.10 and tonal 6.19.1 are installed and running in this branch. The view-layer, toolchain and library comparisons rest on documentation and the registry; no candidate framework was run.

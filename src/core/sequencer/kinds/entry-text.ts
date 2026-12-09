@@ -3,8 +3,8 @@
  * entry and the flag words that may end it ("C maj 1/2 3 sus rest").
  */
 
+import { accepted, refused } from '../../result.ts';
 import { type Duration, parseDuration } from '../../time/duration.ts';
-import { accepted, refused } from '../result.ts';
 import type { Result } from '../types.ts';
 
 /** The word that ties a step to the one before it (the legacy "sus."). */

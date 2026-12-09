@@ -1,22 +1,35 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  flat,
   formatNoteName,
   formatPitchClass,
+  formatSpelledNote,
+  formatSpelledPitch,
   isMidiNote,
   isPitchClass,
   MIDI_MAX,
   MIDI_MIN,
   midiNote,
+  midiNoteOfSpelled,
+  NOTE_LETTERS,
+  natural,
   noteNumber,
   octaveOf,
   parseNoteName,
   parsePitchClass,
+  parseSpelledNote,
+  parseSpelledPitch,
   pitchClassOf,
+  pitchClassOfSpelled,
+  sameSpelling,
+  semitonesOfSpelled,
+  sharp,
+  spellPitchClass,
   transpose,
   transposePitches,
 } from './pitch.ts';
-import type { AccidentalStyle } from './types.ts';
+import type { AccidentalStyle, NoteLetter, SpelledPitch } from './types.ts';
 
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -454,4 +467,185 @@ describe('pitch names at the edges of the grammar, as the specification lists th
       expect(parseNoteName(text)).toBeNull();
     },
   );
+});
+
+// ---------------------------------------------------------------------------
+// Spelled pitches
+// ---------------------------------------------------------------------------
+
+const anyNoteLetter = fc.constantFrom<NoteLetter>(...NOTE_LETTERS);
+const anySpelledPitch: fc.Arbitrary<SpelledPitch> = fc.record({
+  letter: anyNoteLetter,
+  alteration: fc.integer({ min: -3, max: 3 }),
+});
+
+describe('natural, sharp and flat', () => {
+  it('make the pitch on a letter with no accidental, one sharp or one flat', () => {
+    expect(natural('C')).toEqual({ letter: 'C', alteration: 0 });
+    expect(sharp('F')).toEqual({ letter: 'F', alteration: 1 });
+    expect(flat('B')).toEqual({ letter: 'B', alteration: -1 });
+  });
+
+  it('list the seven letters from C', () => {
+    expect(NOTE_LETTERS).toEqual(['C', 'D', 'E', 'F', 'G', 'A', 'B']);
+  });
+});
+
+describe('parseSpelledPitch', () => {
+  it.each([
+    ['C', natural('C')],
+    ['F#', sharp('F')],
+    ['Bb', flat('B')],
+    ['Cb', flat('C')],
+    ['Fb', flat('F')],
+    ['E#', sharp('E')],
+    ['B#', sharp('B')],
+    ['F##', { letter: 'F', alteration: 2 }],
+    ['Bbb', { letter: 'B', alteration: -2 }],
+    ['F♯', sharp('F')],
+    ['B♭', flat('B')],
+    ['C#b', natural('C')],
+  ])('reads %s as it is written', (text, expected) => {
+    expect(parseSpelledPitch(text)).toEqual(expected);
+  });
+
+  it('reads either case, and keeps the note B apart from the flat sign', () => {
+    expect(parseSpelledPitch('b')).toEqual(natural('B'));
+    expect(parseSpelledPitch('bb')).toEqual(flat('B'));
+    expect(parseSpelledPitch('eb')).toEqual(flat('E'));
+    expect(parseSpelledPitch('c#')).toEqual(sharp('C'));
+  });
+
+  it('reads the German H as B', () => {
+    expect(parseSpelledPitch('H')).toEqual(natural('B'));
+    expect(parseSpelledPitch('h')).toEqual(natural('B'));
+  });
+
+  it('ignores blanks around the name', () => {
+    expect(parseSpelledPitch('  Eb ')).toEqual(flat('E'));
+  });
+
+  it.each(['', ' ', 'X', 'I', 'C4', 'C #', 'Cx', 'CB', '#C', 'Do'])('gives null for %j', (text) => {
+    expect(parseSpelledPitch(text)).toBeNull();
+  });
+});
+
+describe('parseSpelledNote', () => {
+  it('reads the name and the octave, keeping the spelling', () => {
+    expect(parseSpelledNote('Cb4')).toEqual({ letter: 'C', alteration: -1, octave: 4 });
+    expect(parseSpelledNote('B#3')).toEqual({ letter: 'B', alteration: 1, octave: 3 });
+    expect(parseSpelledNote('eb2')).toEqual({ letter: 'E', alteration: -1, octave: 2 });
+  });
+
+  it('reads negative octaves and octaves of more than one digit in full', () => {
+    expect(parseSpelledNote('B-1')).toEqual({ letter: 'B', alteration: 0, octave: -1 });
+    expect(parseSpelledNote('E10')).toEqual({ letter: 'E', alteration: 0, octave: 10 });
+  });
+
+  it.each(['', 'C', 'C#', '4', 'C4.5', 'C 4', 'C--1', 'C4a', 'X4'])('gives null for %j', (text) => {
+    expect(parseSpelledNote(text)).toBeNull();
+  });
+});
+
+describe('formatSpelledPitch and formatSpelledNote', () => {
+  it('write sharps as "#" and flats as "b", as many as there are', () => {
+    expect(formatSpelledPitch(natural('C'))).toBe('C');
+    expect(formatSpelledPitch(sharp('E'))).toBe('E#');
+    expect(formatSpelledPitch(flat('C'))).toBe('Cb');
+    expect(formatSpelledPitch({ letter: 'F', alteration: 2 })).toBe('F##');
+    expect(formatSpelledPitch({ letter: 'B', alteration: -2 })).toBe('Bbb');
+  });
+
+  it('write the octave after the name', () => {
+    expect(formatSpelledNote({ letter: 'C', alteration: -1, octave: 4 })).toBe('Cb4');
+    expect(formatSpelledNote({ letter: 'B', alteration: 0, octave: -1 })).toBe('B-1');
+  });
+
+  it('is read back as the same pitch', () => {
+    fc.assert(
+      fc.property(anySpelledPitch, (pitch) => {
+        expect(parseSpelledPitch(formatSpelledPitch(pitch))).toEqual(pitch);
+      }),
+    );
+  });
+
+  it('is read back as the same note', () => {
+    fc.assert(
+      fc.property(anySpelledPitch, fc.integer({ min: -2, max: 12 }), (pitch, octave) => {
+        const note = { ...pitch, octave };
+        expect(parseSpelledNote(formatSpelledNote(note))).toEqual(note);
+      }),
+    );
+  });
+});
+
+describe('what a spelled pitch sounds', () => {
+  it('counts semitones from the C of the letter, also below it and past its octave', () => {
+    expect(semitonesOfSpelled(natural('C'))).toBe(0);
+    expect(semitonesOfSpelled(flat('C'))).toBe(-1);
+    expect(semitonesOfSpelled(sharp('B'))).toBe(12);
+    expect(semitonesOfSpelled(natural('A'))).toBe(9);
+  });
+
+  it('names one pitch class for every spelling of it', () => {
+    expect(pitchClassOfSpelled(sharp('E'))).toBe(5);
+    expect(pitchClassOfSpelled(natural('F'))).toBe(5);
+    expect(pitchClassOfSpelled(flat('C'))).toBe(11);
+    expect(pitchClassOfSpelled(sharp('B'))).toBe(0);
+    expect(pitchClassOfSpelled({ letter: 'F', alteration: 2 })).toBe(7);
+  });
+
+  it('gives the MIDI note with the octave of the letter', () => {
+    expect(midiNoteOfSpelled({ ...natural('C'), octave: 4 })).toBe(60);
+    expect(midiNoteOfSpelled({ ...flat('C'), octave: 4 })).toBe(59);
+    expect(midiNoteOfSpelled({ ...sharp('B'), octave: 3 })).toBe(60);
+    expect(midiNoteOfSpelled({ ...flat('B'), octave: 3 })).toBe(58);
+    expect(midiNoteOfSpelled({ ...natural('C'), octave: -1 })).toBe(0);
+    expect(midiNoteOfSpelled({ ...natural('G'), octave: 9 })).toBe(127);
+  });
+
+  it('gives null for a note outside 0..127', () => {
+    expect(midiNoteOfSpelled({ ...flat('C'), octave: -1 })).toBeNull();
+    expect(midiNoteOfSpelled({ ...sharp('G'), octave: 9 })).toBeNull();
+    expect(midiNoteOfSpelled({ ...natural('E'), octave: 10 })).toBeNull();
+  });
+
+  it('agrees with parsePitchClass and parseNoteName, which read the same names', () => {
+    fc.assert(
+      fc.property(anySpelledPitch, fc.integer({ min: -2, max: 10 }), (pitch, octave) => {
+        const note = { ...pitch, octave };
+        expect(parsePitchClass(formatSpelledPitch(pitch))).toBe(pitchClassOfSpelled(pitch));
+        expect(parseNoteName(formatSpelledNote(note))).toBe(midiNoteOfSpelled(note));
+      }),
+    );
+  });
+});
+
+describe('sameSpelling', () => {
+  it('is true for the same letter and accidentals only', () => {
+    expect(sameSpelling(sharp('E'), sharp('E'))).toBe(true);
+    expect(sameSpelling(sharp('E'), natural('F'))).toBe(false);
+    expect(sameSpelling(sharp('E'), natural('E'))).toBe(false);
+  });
+});
+
+describe('spellPitchClass', () => {
+  it('writes the black keys as sharps or as flats, and the white keys plainly', () => {
+    expect(spellPitchClass(1, 'sharps')).toEqual(sharp('C'));
+    expect(spellPitchClass(1, 'flats')).toEqual(flat('D'));
+    expect(spellPitchClass(4, 'sharps')).toEqual(natural('E'));
+    expect(spellPitchClass(4, 'flats')).toEqual(natural('E'));
+  });
+
+  it('names the pitch class it was asked for, in both styles', () => {
+    fc.assert(
+      fc.property(anyPitchClass, anyStyle, (pitchClass, style) => {
+        expect(pitchClassOfSpelled(spellPitchClass(pitchClass, style))).toBe(pitchClass);
+      }),
+    );
+  });
+
+  it.each([-1, 12, 1.5, Number.NaN])('throws a RangeError for %d', (value) => {
+    expect(() => spellPitchClass(value, 'sharps')).toThrow(RangeError);
+  });
 });

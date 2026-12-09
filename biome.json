@@ -9,6 +9,23 @@
   "linter": { "rules": { "preset": "recommended" } },
   "overrides": [
     {
+      "includes": ["src/**", "tests/**", "!src/core/theory/tonal-adapter.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "tonal": "tonal is wrapped: import from src/core/theory, only tonal-adapter.ts talks to it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/core/**", "!src/core/**/*.test.ts", "!src/core/testing/**"],
       "linter": {
         "rules": {

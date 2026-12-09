@@ -10,9 +10,9 @@ import {
 } from '../../pitch/chords.ts';
 import { formatPitchClass, isPitchClass, parsePitchClass } from '../../pitch/pitch.ts';
 import type { MidiNote, PitchClass } from '../../pitch/types.ts';
+import { accepted, refused } from '../../result.ts';
 import { CHORD_DURATION_LADDER, duration } from '../../time/duration.ts';
 import { formatFraction } from '../../time/fraction.ts';
-import { accepted, refused } from '../result.ts';
 import type { Result, SequencerConfig, Step, StepDraft, StepKind } from '../types.ts';
 import { formatEntryWords, parseEntryDuration, parseEntryFlags } from './entry-text.ts';
 

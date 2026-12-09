@@ -8,6 +8,7 @@
  * same ids.
  */
 
+import { accepted, refused } from '../result.ts';
 import {
   DEFAULT_TEMPO_BPM,
   type Duration,
@@ -18,7 +19,6 @@ import {
   toDuration,
 } from '../time/duration.ts';
 import { fractionsEqual } from '../time/fraction.ts';
-import { accepted, refused } from './result.ts';
 import type {
   Command,
   CommandOutcome,

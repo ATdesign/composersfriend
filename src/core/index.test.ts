@@ -13,20 +13,57 @@ describe('the public surface of the core', () => {
         'CHORD_QUALITY_IDS',
         'MIDI_MAX',
         'MIDI_MIN',
+        'NOTE_LETTERS',
         'chordPitchClasses',
         'chordPitches',
+        'flat',
         'formatNoteName',
         'formatPitchClass',
+        'formatSpelledNote',
+        'formatSpelledPitch',
         'isMidiNote',
         'isPitchClass',
         'midiNote',
+        'midiNoteOfSpelled',
+        'natural',
         'octaveOf',
         'parseChordQuality',
         'parseNoteName',
         'parsePitchClass',
+        'parseSpelledNote',
+        'parseSpelledPitch',
         'pitchClassOf',
+        'pitchClassOfSpelled',
+        'sameSpelling',
+        'semitonesOfSpelled',
+        'sharp',
+        'spellPitchClass',
         'transpose',
         'transposePitches',
+        // Theory
+        'CIRCLE_OF_FIFTHS',
+        'TUNING_PRESETS',
+        'createKey',
+        'diatonicChords',
+        'findScaleType',
+        'formatChordName',
+        'formatKey',
+        'formatTuning',
+        'keyOnPitchClass',
+        'keyScale',
+        'keySignature',
+        'keySpelling',
+        'parseKey',
+        'parseTuning',
+        'relativeKey',
+        'sameKey',
+        'scaleOf',
+        'scalePitchClasses',
+        'scaleTypes',
+        'spellNoteIn',
+        'spellPitchClassIn',
+        'styleSpelling',
+        'transposeKey',
         // Time
         'CHORD_DURATION_LADDER',
         'DEFAULT_TEMPO_BPM',
@@ -110,10 +147,32 @@ describe('the public surface of the core', () => {
       core.formatSequenceText(core.activeSequence(store.getState()).steps, core.chordKind),
     ).toBe(text);
   });
+
+  it('wires theory into the sequencer: the chords of a key, as the key writes them, are read as chords', () => {
+    const key = core.parseKey('Bb major');
+    const chords = key === null ? [] : core.diatonicChords(key);
+    const text = chords
+      .map((chord) => `${core.formatChordName(chord.root, chord.quality)} 1/2 3`)
+      .join('; ');
+
+    const parsed = core.parseSequenceText(text, core.chordKind);
+
+    expect(text).toContain('Bb maj 1/2 3; C min 1/2 3; D min 1/2 3; Eb maj 1/2 3');
+    expect(parsed.issues).toEqual([]);
+    expect(parsed.drafts.map((draft) => draft.payload.root)).toEqual([10, 0, 2, 3, 5, 7, 9]);
+    expect(parsed.drafts.map((draft) => draft.payload.quality)).toEqual(
+      chords.map((chord) => chord.quality),
+    );
+  });
 });
 
 describe('the test helpers', () => {
   it('are the fake transport and the recording sink', () => {
-    expect(Object.keys(testing).sort()).toEqual(['createFakeTransport', 'createRecordingSink']);
+    expect(Object.keys(testing).sort()).toEqual([
+      'createFakeTransport',
+      'createRecordingSink',
+      'keyNamed',
+      'pitchNamed',
+    ]);
   });
 });

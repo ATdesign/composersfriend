@@ -22,6 +22,7 @@
 
 import type { Unsubscribe } from '../bus/signal.ts';
 import type { MidiNote } from '../pitch/types.ts';
+import type { Result } from '../result.ts';
 import type { Duration, DurationLadder } from '../time/duration.ts';
 import type { Fraction } from '../time/fraction.ts';
 
@@ -73,9 +74,7 @@ export interface Sequence<P> {
 // Step kinds: what a payload means
 // ---------------------------------------------------------------------------
 
-export type Result<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly message: string };
+export type { Result };
 
 /** Reads and writes one step in the text import/export format. */
 export interface StepTextCodec<P> {

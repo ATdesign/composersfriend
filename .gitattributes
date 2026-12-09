@@ -4,3 +4,4 @@
 # New TypeScript sources: always LF, and counted as project code
 *.ts text eol=lf linguist-vendored=false
 *.json text eol=lf
+*.yml text eol=lf

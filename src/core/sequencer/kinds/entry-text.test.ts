@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { accepted, refused } from '../result.ts';
+import { accepted, refused } from '../../result.ts';
 import { formatEntryWords, parseEntryDuration, parseEntryFlags } from './entry-text.ts';
 
 describe('parseEntryDuration', () => {
