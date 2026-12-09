@@ -6,8 +6,36 @@ describe('the public surface of the core', () => {
   it('offers exactly these functions and constants', () => {
     expect(Object.keys(core).sort()).toEqual(
       [
-        // Signals
+        // Bus signalling
+        'INSTRUMENT_LAYERS',
+        'createHighlightLayers',
+        'createInstrumentBus',
+        'createPickSet',
         'createSignal',
+        'createValue',
+        'showPlayhead',
+        'showSelection',
+        // Instruments
+        'DEFAULT_BLACK_KEY_WIDTH',
+        'DEFAULT_FRET_COUNT',
+        'createFretboard',
+        'fretInlay',
+        'fretRange',
+        'fretboardMarkers',
+        'fullFretRange',
+        'highlightOf',
+        'highlightOfChord',
+        'highlightOfPitches',
+        'highlightOfScale',
+        'isBlackKey',
+        'keyboardLayout',
+        'keyboardMarkers',
+        'keyboardPitches',
+        'noteMarker',
+        'parseKeyboardRange',
+        'pitchAt',
+        'positionsOf',
+        'sameHighlight',
         // Pitch
         'CHORD_QUALITIES',
         'CHORD_QUALITY_IDS',
@@ -146,6 +174,46 @@ describe('the public surface of the core', () => {
     expect(
       core.formatSequenceText(core.activeSequence(store.getState()).steps, core.chordKind),
     ).toBe(text);
+  });
+
+  it('wires a whole page without a view: key, sequencer, bus and two instruments', () => {
+    const store = core.createStore(core.chordSequencerConfig());
+    const transport = testing.createFakeTransport();
+    const player = core.createPlayer({ store, transport, sinks: [testing.createRecordingSink()] });
+    const bus = core.createInstrumentBus();
+    core.showSelection(store, bus.highlights, 'selection');
+    core.showPlayhead(store, player, bus.highlights, 'playhead');
+    const tuning = core.parseTuning('E2A2D3G3B3E4');
+    const range = core.parseKeyboardRange('C2-C4');
+    if (!tuning.ok || !range.ok) {
+      throw new Error('the tuning and the range of this test are readable');
+    }
+    const guitar = core.createFretboard(tuning.value, 3);
+    const namesOnLowString = (): string =>
+      core
+        .fretboardMarkers(guitar, bus.display.get())
+        .filter((marker) => marker.string === 0)
+        .map((marker) => core.formatSpelledPitch(marker.name))
+        .join(' ');
+
+    bus.key.set(testing.keyNamed('Ab major'));
+    store.dispatch({
+      type: 'replaceSteps',
+      drafts: core.parseSequenceText('Ab maj 1/2 3; Db maj 1/2 3', core.chordKind).drafts,
+    });
+    player.play();
+    transport.advance(0.25);
+
+    // The fretboard writes the key's flats, and both instruments light up the chord that plays.
+    expect(namesOnLowString()).toBe('E F Gb G');
+    const litKeys = core
+      .keyboardMarkers(range.value, bus.display.get())
+      .filter((marker) => marker.highlight !== null)
+      .map((marker) => core.formatSpelledPitch(marker.name));
+    expect([...new Set(litKeys)].sort()).toEqual(['Ab', 'C', 'Eb']);
+
+    player.stop();
+    expect(bus.display.get().highlight).toBeNull();
   });
 
   it('wires theory into the sequencer: the chords of a key, as the key writes them, are read as chords', () => {

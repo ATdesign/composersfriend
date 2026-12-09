@@ -69,8 +69,8 @@ src/
     pitch/       MIDI notes, pitch classes, note names as written, chord table
     theory/      keys, scales, spelling, the chords of a key, tunings
     sequencer/   steps, store, commands, compiler, player, text, recording
-    instruments/ fretboard, keyboard and fingering models             (P3)
-    bus/         typed signals: note picks, highlights, playhead      (P3)
+    instruments/ fretboard and keyboard models; fingering models      (P7)
+    bus/         signals, highlights in layers, the pick set, the bus
     testing/     fake transport, recording sink, notes and keys by name
   audio/         Tone.js transport and sinks, Web MIDI output         (P4)
   ui/            Lit custom elements, SVG drawn by code               (P5)
@@ -129,6 +129,31 @@ How `tonal` is used: it writes a note on the right letter (a major seventh above
 | An unknown root gives a scale with a hole in it | It is turned down |
 
 Not in P1: chord detection from picked notes, which `tonal` can do and no widget asks for yet.
+
+### 3.4 Instruments and bus signalling
+
+Built in P3. Source: `src/core/instruments/` and `src/core/bus/`.
+
+- **One rule for drawing notes.** Three things decide how the notes on an instrument look, and nothing else: the highlight (a scale or a chord), the notes picked one by one, and the spelling. An instrument model turns them into one marker per note: its name, whether it is highlighted as root or as another tone, whether it is picked. A view draws markers and keeps no state about them.
+- **Fretboard model.** The note at each string and fret, every place a note can be played, the inlay dots, and the range of frets a hand covers, as fret numbers that are always in order and on the board.
+- **Keyboard model.** Keys from a lowest to a highest note, both included, each worked out from its MIDI number. The layout is in widths of a white key, found by walking the notes, so any range fits its drawing exactly, also one that starts or ends on a black key.
+- **Highlights in layers.** The chosen scale, the chord in the chord builder, the selected step and what is playing each have a layer. The instruments show the topmost layer that holds something, so taking one away brings back the one beneath.
+- **One pick set.** A click toggles a note in a set that all instruments draw, so they cannot disagree, also after a retune.
+- **The bus.** It holds the key, the layers and the picks, and offers them to the instruments as one value. No widget holds a reference to another; a page with one fretboard and nothing else works like the full app.
+- **Links to the sequencer.** Two small functions keep the selection layer on the selected step and the playhead layer on the step that is playing.
+
+| Legacy behaviour | New behaviour |
+|---|---|
+| Scale, chord builder, cards and playback overwrite one highlight; switching one off blanks the instruments | Layers: what lies beneath comes back |
+| A keyboard asked for "C1-C5" is drawn as C2 to B5, and ends one key early | Keys come from MIDI numbers and both ends are included |
+| Key widths are wrong for most ranges, and the last black key can be missing | The layout walks the notes of the range |
+| A range end with a sharp or flat throws; a reversed range gives an unusable object | The range is read into two checked notes or turned down with a reason |
+| Picked notes live as CSS classes on each instrument and drift apart after a retune | One pick set for all instruments |
+| After a retune in a flat key the fretboard writes sharps | Names are worked out from tuning and spelling on every draw |
+| A fret range off the board leaves the slider without a number | The range is put in order and kept on the board |
+| A widget reaches into its partners through nullable globals | Everything goes over the bus; partners are optional |
+
+Left to later phases: fret spacing, string gauges and the slider's pixels (P5, with the widgets), the sax fingering model (P7).
 
 ## 4. The sequencer core
 
@@ -214,7 +239,7 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 | **P0 Foundations** | Toolchain, lint and type boundaries, CI workflow, legacy oracle harness | S | CI runs typecheck, lint and tests on every push. *Done. The workflow (`.github/workflows/ci.yml`) is written and its three commands pass locally; it has not run on GitHub yet, because nothing has been pushed.* |
 | **P1 Theory** | `core/theory` over the `tonal` library: note spelling, scales, keys, key signatures, diatonic chords; in-house tuning parser and presets | M | Every scale and key spells correctly against reference tables; all legacy tunings parse; property tests pass. *Done on 2026-12-09: section 3.3.* |
 | **P2 Sequencer core** | Section 4 | M | Tie rules, state machine and text formats are covered by unit, property and parity tests. *Done, including the three additions decided on 2026-12-09: preview, the take view while recording, and part labels by position.* |
-| **P3 Instruments and bus** | Fretboard and keyboard models (pitch at string and fret, key layout, position range as fret indices), typed signals for picks, highlights and playhead | M | Models are tested without a DOM; a highlight set and a pick set fully describe what a view must draw |
+| **P3 Instruments and bus** | Fretboard and keyboard models (pitch at string and fret, key layout, position range as fret indices), typed signals for picks, highlights and playhead | M | Models are tested without a DOM; a highlight set and a pick set fully describe what a view must draw. *Done on 2026-12-09: section 3.4.* |
 | **P4 Audio and MIDI** | Tone.js 15 transport and synth sinks, a sampled-piano voice from the Salamander mp3 set loaded on demand, Web MIDI output with opt-in start, timeout, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load |
 | **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings |
 | **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8) |

@@ -5,9 +5,64 @@
  * ./testing/index.ts.
  */
 
-// Signals: change notification
+// Bus signalling: signals, watchable values, highlights in layers, picks
+export type { HighlightLayers, ShownHighlight } from './bus/highlight-layers.ts';
+export { createHighlightLayers } from './bus/highlight-layers.ts';
+export type {
+  InstrumentBus,
+  InstrumentBusOptions,
+  InstrumentLayer,
+} from './bus/instrument-bus.ts';
+export { createInstrumentBus, INSTRUMENT_LAYERS } from './bus/instrument-bus.ts';
+export type { PickSet } from './bus/picks.ts';
+export { createPickSet } from './bus/picks.ts';
+export { showPlayhead, showSelection } from './bus/sequencer-highlights.ts';
 export type { Listener, Signal, Unsubscribe } from './bus/signal.ts';
 export { createSignal } from './bus/signal.ts';
+export type { ReadonlyValue, Value } from './bus/value.ts';
+export { createValue } from './bus/value.ts';
+
+// Instruments: what lies where, and how each note is to be drawn
+export type { Highlight, NoteDisplay, NoteMarker } from './instruments/display.ts';
+export {
+  highlightOf,
+  highlightOfChord,
+  highlightOfPitches,
+  highlightOfScale,
+  noteMarker,
+  sameHighlight,
+} from './instruments/display.ts';
+export type {
+  Fretboard,
+  FretInlay,
+  FretMarker,
+  FretPosition,
+  FretRange,
+} from './instruments/fretboard.ts';
+export {
+  createFretboard,
+  DEFAULT_FRET_COUNT,
+  fretboardMarkers,
+  fretInlay,
+  fretRange,
+  fullFretRange,
+  pitchAt,
+  positionsOf,
+} from './instruments/fretboard.ts';
+export type {
+  KeyboardKey,
+  KeyboardLayout,
+  KeyboardRange,
+  KeyMarker,
+} from './instruments/keyboard.ts';
+export {
+  DEFAULT_BLACK_KEY_WIDTH,
+  isBlackKey,
+  keyboardLayout,
+  keyboardMarkers,
+  keyboardPitches,
+  parseKeyboardRange,
+} from './instruments/keyboard.ts';
 
 // Pitch: MIDI notes, names, chords
 export type { ChordQualityId } from './pitch/chords.ts';
