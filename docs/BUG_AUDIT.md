@@ -756,7 +756,7 @@ Nothing references sounds/salamander (61 files, 8.7 MB), js/d3.js, js/jquery-ui.
 - **Where:** `sounds/salamander/`, `js/d3.js`, `js/d3.min.js:1`, `index.html:18`, `js/jquery-ui.min.js`, `js/webmidi.min.js`, `fonts/glyphicons-halflings-regular.*`, `svg/*.graphml`, `favicon.ico`, `.idea/`, `index.html:142`, `js/composer-tools.js:159-161`, `sass/style.scss:324-326`, `sass/style.scss:457-465`
 - **Evidence:** Confirmed by a second, independent check; reproduced by running the code.
 - **Fix direction:** Delete the unused assets and dead code, and manage real dependencies through package.json so their versions are explicit.
-- **In the rewrite (P6):** Cut-over deletes the vendored libraries and unused assets, and dependencies are pinned in package.json; whether the Salamander samples are kept is an open decision for the owner.
+- **In the rewrite (P6):** Cut-over deletes the unused assets, and dependencies are pinned in package.json. Decided on 2026-12-09: the Salamander mp3 set is kept for a sampled-piano voice and the ogg duplicates are deleted; `js/composer-tools.js` stays served, so the vendored libraries it needs are deleted only if no outside page takes them from this site (open, see the plan, section 2).
 
 ## Checked and refuted
 

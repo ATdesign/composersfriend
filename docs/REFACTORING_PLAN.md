@@ -23,26 +23,39 @@ Taken with the owner on 2026-12-09 unless marked otherwise.
 | Sequencer | One generic sequencer core for both apps. Chords and single notes are two payload types. No tracks or arrangement layer yet; the only rearranging is moving a step. |
 | Ties | The seven rules in section 4.3. |
 | Naming | The signalling between widgets is called **bus signalling**. "Glue" refers only to the legacy `InstrumentGlue` objects. |
-| Dropped libraries | D3, d3-simple-slider, UIkit, jQuery, jQuery UI, Mousetrap and the unused vendored WEBMIDI.js. |
+| Dropped libraries | D3, d3-simple-slider, UIkit, jQuery, jQuery UI, Mousetrap and the unused vendored WEBMIDI.js. The new code uses none of them; copies the old script needs may stay on the site (see "Legacy script"). |
 | Audio | Tone.js 15 stays, behind two small interfaces (a transport and a note sink). |
 | MIDI | The browser's Web MIDI API directly, behind an adapter. Access is requested only when the user turns MIDI on, with a timeout. |
 | Toolchain (lead's choice, reversible) | TypeScript 7.0, Vite 8, Vitest 5, fast-check 4, Biome 2, Playwright for end-to-end checks. One package with subpath exports, not a monorepo. |
+| Music theory | The `tonal` library, wrapped behind `core/theory` so nothing else imports it. It supplies enharmonic spelling, keys, modes and chord detection (about 15 KB gzipped). The 24 chord types and all tunings stay in-house data. |
+| Sax app | Lives in this repository as a second app that imports the core directly. |
+| Piano samples | Keep the Salamander mp3 set (2 MB), delete the ogg duplicates (6.8 MB). The mp3 set becomes a sampled-piano voice in P4, loaded only when chosen. The set is CC BY 3.0 by Alexander Holm: its README stays with the files and the app shows a credit. |
+| Legacy script | `js/composer-tools.js` stays served at its current address, unchanged, next to 2.0. It gets no fixes and there is no compatibility shim. |
+| Licence | MIT. |
+| Publishing | Not published to npm for now; `package.json` stays private and the package name is chosen when someone needs it. Script-tag users take the IIFE bundle from the site. |
+| Preview | Clicking or adding a step sounds it once, through the same sinks, only while stopped. During playback and recording the call does nothing. It lives in the session, which already knows whether something plays or records. |
+| Recording view | The recorder publishes a provisional take that the view draws while you play. The sequence changes once, when recording stops, with the final quantised take. |
+| Length after a take | Recording does not change the length of the next note added by hand. Only "set length" and "longer / shorter" do. |
+| Part labels | A part is labelled by its position (1, 2, 3), which renumbers when a part is removed or moved. A name is stored and shown only when the user typed one, so text export and import round-trip exactly. |
+| Text import | Three differences from the old import are accepted: a length outside the ladder is kept as written (the old app replaced it with 1/2); a chord entry must give root, quality, length and octave; `Cb`, `Fb`, `E#`, `B#` and double accidentals are read as the notes they are (the old app stored C). |
+
+### Work these decisions add
+
+Built on 2026-12-09, in the core:
+
+- **Preview:** `previewStep` on the player and the session.
+- **Recording view:** `takeSoFar` on the recorder, and a count of held keys in its state so that every press and release is announced.
+- **Part labels:** a part's name is optional and `sequenceLabel` gives what to show.
+
+Not built yet:
+
+- **Repository:** a `LICENSE` file and the `license` field in `package.json`; removal of the ogg samples.
+- **Cut-over (P6):** the build copies `js/composer-tools.js` to the same address in the deployed site.
 
 ### Still open (owner's call)
 
-1. **Music theory: wrap the `tonal` library or stay in-house?** Recommendation: wrap it behind `core/theory`, keep the 24 chord types and all tunings as in-house data. It gives correct enharmonic spelling, keys, modes and chord detection; the cost is about 15 KB gzipped. The sequencer core does not depend on this choice.
-2. **Where does the sax app live?** Either a second app in this repository or its own repository that depends on the published package. Recommendation: this repository, so the two cannot fork again.
-3. **Salamander piano samples (8.7 MB, unused today).** Keep the mp3 set for a sampler voice in the demo app, or delete. The ogg duplicates can go either way.
-4. **Compatibility with the old global names.** If anything outside this repository loads `js/composer-tools.js` from the live site or calls `comptoolsFretboard`, `get_chord` and friends, keep the legacy path served. Otherwise 2.0 is a clean break.
-5. **Licence and package name.** The repository has no licence file, and the npm name `composers-friend` has not been checked. `package.json` is marked private until this is settled.
-
-Raised by the review of the sequencer core, and left as specified until decided:
-
-6. **Auditioning a chord outside playback.** The old app sounds a chord when it is clicked or added. The core has no preview call yet, because it is undecided whether a preview is ignored while the loop plays or goes to a sink of its own.
-7. **Seeing a take while it is recorded.** The old sax app adds each note as it is played. The recorder writes the whole quantised take when recording stops.
-8. **Sticky length after a recorded take.** In the old sax app the last recorded length became the length of the next new note. Here only "set length" and "longer / shorter" do that.
-9. **Part names.** A new part is named after the number of parts at that moment, so names can repeat after a part is removed. Either show positions instead of names, or pick the smallest unused number.
-10. **Differences from the old text import** that the parity tests pin and that need a nod: a length outside the ladder is kept as written where the old app replaced it with 1/2; chord entries must have every field; `Cb`, `Fb`, `E#` and double accidentals are read correctly where the old app stored C.
+1. **The copyright line of the licence file.** MIT needs a year and the name of the copyright holder.
+2. **What else outside pages take from this site.** The old script needs D3, Tone.js and the other vendored libraries, and fetches the three SVG files. Whether outside pages load those from this site decides which of them must stay served after cut-over. To settle before P6.
 
 ## 3. Target architecture
 
@@ -60,13 +73,14 @@ src/
     testing/     fake transport and recording sink for tests
   audio/         Tone.js transport and sinks, Web MIDI output         (P4)
   ui/            Lit custom elements, SVG drawn by code               (P5)
-  app/           the demo application                                 (P6)
+  app/           Composer's Friend, the demo application              (P6)
+  sax/           Sax Player's Friend                                  (P7)
 tests/
   legacy/        the old script as an oracle; parity tests
   e2e/           browser checks of the built site                     (P6)
 ```
 
-Dependency direction: `core` imports nothing outside itself; `audio` and `ui` import `core`; `app` imports all three.
+Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `sax` import all three.
 
 Two mechanisms enforce this, so it cannot erode quietly:
 
@@ -92,7 +106,7 @@ Each row is a seam that exists so a feature can be added without touching the re
 
 ## 4. The sequencer core
 
-Built first, on the owner's request, and verified on 2026-12-09: typecheck and lint are clean, 1,191 tests pass, and every line of `src/core` is covered. Source: `src/core/sequencer/`; public surface: `src/core/index.ts`.
+Built first, on the owner's request, and verified on 2026-12-09: typecheck and lint are clean, 1,240 tests pass, and every line of `src/core` is covered. Source: `src/core/sequencer/`; public surface: `src/core/index.ts`.
 
 ### 4.1 Model
 
@@ -103,6 +117,7 @@ Built first, on the owner's request, and verified on 2026-12-09: typecheck and l
 - One **store** owns the document: the parts, the active part, the selected step, the tempo. It is immutable; every edit is a **command** that returns a new state.
 - Commands: append, insert after, remove, move (drag to reorder), duplicate, set payload, set or step duration, set or toggle tie and rest, clear, replace all steps (import), replace all parts (import of several parts), select, set tempo, add, duplicate, remove, select and rename part, and a batch of commands applied as one change.
 - A kind may supply a validity check for payloads (a chord's octave range, an instrument's note range); the store then refuses payloads that fail it.
+- A part has a name only when the user gave it one. Otherwise it is shown by its position, so labels never repeat and never go stale when a part is removed.
 
 ### 4.2 Playback
 
@@ -114,6 +129,7 @@ Built first, on the owner's request, and verified on 2026-12-09: typecheck and l
 - Play on an empty sequence does nothing and stays stopped.
 - Transposing instruments are an option, not a special case: the player and the recorder each take a number of semitones (an alto saxophone part sounds nine below written).
 - A helper returns the previous, current and next distinct events around any event, going round the loop. The sax app's three fingering charts need exactly this.
+- **Preview.** While stopped, one step can be sounded once: its own pitches for its own length at the current tempo. The player owns no timer, so it hands the sinks the attack and the queued release together. Anything that would collide with a preview still ringing (the next preview, playback, a take, Stop) silences the sinks first. During playback and recording a preview is refused.
 
 ### 4.3 Tie rules
 
@@ -130,6 +146,7 @@ Built first, on the owner's request, and verified on 2026-12-09: typecheck and l
 - The existing text formats of both apps are read and written: `C maj 1/2 3 sus; F maj 1/2 3` for chords, `A#4 1/4 sus rest` for notes, `|` between parts, `{* ... *}` comments.
 - Import parses first and reports each entry it cannot use. Nothing is erased when the text is empty or unreadable.
 - Recording is a pure quantiser: note-on and note-off times in, steps with ties and rests out, snapped to a grid so the result has no drift.
+- The recorder writes a take to the sequence once, when recording stops. While it runs, a view can ask for the take so far, quantised exactly as it would be written at that moment, and draw it; asking changes nothing. The recorder announces every press and release, so the view knows when to ask again.
 
 ### 4.5 Behaviour that changes on purpose
 
@@ -146,6 +163,9 @@ Built first, on the owner's request, and verified on 2026-12-09: typecheck and l
 | An empty or unreadable import erases the progression | Nothing changes |
 | Export always starts with `{*Scale: none none*}` when no scale is chosen | No comment unless there is one to write |
 | Tempo text is passed through `parseInt` unchecked | Tempo is validated and clamped to 20 to 400 bpm |
+| Clicking a chord sounds it even while the loop plays | A click is heard only while stopped |
+| In the sax app each recorded note is written into the sequence as it is played | The take is shown while it is played and written once, when recording stops |
+| A new part is named after the number of parts, so names can repeat | A part without a name is shown by its position |
 
 ## 5. Why a rewrite per layer, and where to start
 
@@ -157,7 +177,7 @@ An incremental wrap of the old file was considered and rejected:
 
 What the wrap would have provided is kept another way: the old script is loaded unmodified into a sandbox in the test suite and used as an oracle. Where the new core is meant to agree with it, a parity test says so; where it is meant to differ, the difference is written down as a test too.
 
-Start at the bottom, with the code that has no dependencies and the most tests to gain: time, pitch and the sequencer core. That is under way.
+Start at the bottom, with the code that has no dependencies and the most tests to gain: time, pitch and the sequencer core. That part is done.
 
 ## 6. Phases
 
@@ -166,13 +186,13 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 | Phase | Scope | Size | Done when |
 |---|---|---|---|
 | **P0 Foundations** | Toolchain, lint and type boundaries, CI workflow, legacy oracle harness | S | CI runs typecheck, lint and tests on every push. *Toolchain, boundaries and the oracle harness (`tests/legacy/`) are done; CI is not.* |
-| **P1 Theory** | Note spelling, scales, keys, key signatures, diatonic chords, tuning parser and presets | M | Every scale and key spells correctly against reference tables; all legacy tunings parse; property tests pass. *Note names, MIDI numbers and the chord table are done as part of P2.* |
-| **P2 Sequencer core** | Section 4 | M | Tie rules, state machine and text formats are covered by unit, property and parity tests. *Done, apart from the open decisions 6 to 10 in section 2.* |
+| **P1 Theory** | `core/theory` over the `tonal` library: note spelling, scales, keys, key signatures, diatonic chords; in-house tuning parser and presets | M | Every scale and key spells correctly against reference tables; all legacy tunings parse; property tests pass. *Note names, MIDI numbers and the chord table are done as part of P2.* |
+| **P2 Sequencer core** | Section 4 | M | Tie rules, state machine and text formats are covered by unit, property and parity tests. *Done, including the three additions decided on 2026-12-09: preview, the take view while recording, and part labels by position.* |
 | **P3 Instruments and bus** | Fretboard and keyboard models (pitch at string and fret, key layout, position range as fret indices), typed signals for picks, highlights and playhead | M | Models are tested without a DOM; a highlight set and a pick set fully describe what a view must draw |
-| **P4 Audio and MIDI** | Tone.js 15 transport and synth sinks, optional sampler, Web MIDI output with opt-in start, timeout, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load |
+| **P4 Audio and MIDI** | Tone.js 15 transport and synth sinks, a sampled-piano voice from the Salamander mp3 set loaded on demand, Web MIDI output with opt-in start, timeout, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load |
 | **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings |
 | **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8) |
-| **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs on the shared library with no copied library code |
+| **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code |
 
 P3 and P4 are independent of each other and can run in parallel after P2. P5 needs P1 and P3. P7 needs P6 only for the shared sequencer view.
 
@@ -199,7 +219,8 @@ Coverage thresholds apply to `src/core` (95% statements, 90% branches). The mode
   1. Add a Pages workflow on `master` that uploads the repository as it is.
   2. Switch the repository's Pages source to "GitHub Actions" (a repository setting only the owner can change) and confirm the site is unchanged.
   3. Merge `refactor-2026`; its workflow builds and deploys the new app. Rolling back is reverting the merge.
-- **The old app stays reachable** under `/legacy/` in the deployed site until parity is accepted, then it and the vendored libraries are deleted.
+- **The old app page stays reachable** under `/legacy/` in the deployed site until parity is accepted, then the page is deleted.
+- **The old script stays served for good.** `js/composer-tools.js` keeps its current address in the deployed site, unchanged, for pages outside this repository that load it. Which vendored libraries and SVG files have to stay with it is open (section 2).
 
 ## 9. Risks
 
@@ -210,8 +231,9 @@ Coverage thresholds apply to `src/core` (95% statements, 90% branches). The mode
 | TypeScript 7 is new and ships no programmatic API | Only the `tsc` command is used. The configuration is valid for TypeScript 6 as well |
 | Tone.js 15 changes calls the old code relies on (`PolySynth` arguments, `toMaster`) | Tone is touched in one adapter folder; the player is tested against a fake transport |
 | A MIDI driver stalls the browser while listing devices (seen with a Bluetooth LE driver on Windows) | Page code cannot fix this; it can avoid it: never request MIDI at load, race the request against a timeout, show a hint |
+| A sink must drop queued calls on "all notes off" (previews queue their release), and cancelling queued Web MIDI messages is not reliably available in browsers | Unverified until P4. If it cannot be relied on, the MIDI sink times releases itself instead of queueing them |
 | Visual drift when SVG assets are redrawn by code | Screenshot comparison against the old drawings before the old files are deleted |
-| The two apps fork again | One library, both apps built from it, no copied files |
+| The two apps fork again | One repository and one library, both apps built from it, no copied files |
 
 ## 10. Sources
 

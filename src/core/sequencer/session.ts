@@ -27,7 +27,7 @@ const NO_STEPS: readonly StepId[] = Object.freeze([]);
  * them. An app that only plays passes null for the recorder; record() then
  * always returns false.
  */
-export function createSession(player: Player, recorder: Recorder | null): Session {
+export function createSession(player: Player, recorder: Recorder<unknown> | null): Session {
   const stateChanged = createSignal<SessionState>();
   let state = currentState();
   let disposed = false;
@@ -68,6 +68,8 @@ export function createSession(player: Player, recorder: Recorder | null): Sessio
     if (disposed || isPlaying() || recorder === null) {
       return false;
     }
+    // Stopping a stopped player cuts a preview that still rings, so it does not sound into the take.
+    player.stop();
     return recorder.start();
   }
 
@@ -78,11 +80,20 @@ export function createSession(player: Player, recorder: Recorder | null): Sessio
     // Decided before anything is stopped: a subscriber may answer the end of
     // the take by starting playback, and that playback is not ours to stop.
     const wasPlaying = isPlaying();
-    const recorded = recorder !== null && isRecording() ? recorder.stop(timeMs) : NO_STEPS;
-    if (wasPlaying) {
+    const wasRecording = isRecording();
+    const recorded = recorder !== null && wasRecording ? recorder.stop(timeMs) : NO_STEPS;
+    // With nothing running, stopping the player still cuts a preview that rings.
+    if (wasPlaying || !wasRecording) {
       player.stop();
     }
     return recorded;
+  }
+
+  function previewStep(stepId: StepId): boolean {
+    if (disposed || isRecording()) {
+      return false;
+    }
+    return player.previewStep(stepId);
   }
 
   const detachFromPlayer = player.subscribe(refresh);
@@ -102,6 +113,8 @@ export function createSession(player: Player, recorder: Recorder | null): Sessio
     record,
 
     stop,
+
+    previewStep,
 
     togglePlay(): void {
       if (isPlaying()) {
@@ -140,7 +153,11 @@ export function createSession(player: Player, recorder: Recorder | null): Sessio
 /** Recording wins: the recorder's state is shown whenever a take runs. */
 function combineStates(playerState: PlayerState, recorderState: RecorderState): SessionState {
   if (recorderState.status === 'recording') {
-    return { status: 'recording', capturedNotes: recorderState.capturedNotes };
+    return {
+      status: 'recording',
+      capturedNotes: recorderState.capturedNotes,
+      heldNotes: recorderState.heldNotes,
+    };
   }
   if (playerState.status === 'playing') {
     return { status: 'playing', playheadStepId: playerState.playheadStepId };
@@ -150,7 +167,7 @@ function combineStates(playerState: PlayerState, recorderState: RecorderState): 
 
 function sameSessionState(a: SessionState, b: SessionState): boolean {
   if (a.status === 'recording' && b.status === 'recording') {
-    return a.capturedNotes === b.capturedNotes;
+    return a.capturedNotes === b.capturedNotes && a.heldNotes === b.heldNotes;
   }
   if (a.status === 'playing' && b.status === 'playing') {
     return a.playheadStepId === b.playheadStepId;

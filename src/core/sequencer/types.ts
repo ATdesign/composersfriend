@@ -60,7 +60,12 @@ export interface StepDraft<P> {
 /** One part: an ordered list of steps that plays as a loop. */
 export interface Sequence<P> {
   readonly id: SequenceId;
-  readonly name: string;
+  /**
+   * The name the user gave the part, or null. A part without a name is shown
+   * by its position, which sequenceLabel() works out, so labels never repeat
+   * and never go stale when a part is removed.
+   */
+  readonly name: string | null;
   readonly steps: readonly Step<P>[];
 }
 
@@ -157,7 +162,7 @@ export interface SequencerState<P> {
 
 /** What a caller supplies for a new sequence. The store assigns the ids. */
 export interface SequenceDraft<P> {
-  /** Defaults to the position of the sequence among the new ones: "1", "2", ... */
+  /** Left out, or blank, for a part without a name. */
   readonly name?: string;
   readonly drafts: readonly StepDraft<P>[];
 }
@@ -202,7 +207,7 @@ export type Command<P> =
   // Tempo
   | { readonly type: 'setTempo'; readonly bpm: number }
   // Sequences (parts)
-  /** Adds a part and makes it active. */
+  /** Adds a part and makes it active. It has no name when none is given, or a blank one. */
   | {
       readonly type: 'addSequence';
       readonly name?: string;
@@ -213,7 +218,12 @@ export type Command<P> =
   /** Removes a part (the active one by default). The last remaining part is emptied instead. */
   | { readonly type: 'removeSequence'; readonly sequenceId?: SequenceId }
   | { readonly type: 'selectSequence'; readonly sequenceId: SequenceId }
-  | { readonly type: 'renameSequence'; readonly sequenceId: SequenceId; readonly name: string }
+  /** Names a part. Blanks around the name are dropped; null or a blank name takes the name away. */
+  | {
+      readonly type: 'renameSequence';
+      readonly sequenceId: SequenceId;
+      readonly name: string | null;
+    }
   /**
    * Replaces the whole document with the given sequences (import of several
    * parts). Every sequence and step gets a new id, the first sequence becomes
@@ -296,7 +306,8 @@ export interface CompiledTimeline<P> {
 
 /**
  * A looping musical clock. Positions are in whole notes; the transport owns the
- * tempo, so changing it never requires rescheduling.
+ * tempo, so changing it never requires rescheduling. Audio times are in seconds
+ * on the clock that now() reads.
  *
  * A transport may run its schedule ahead of the sound, as look-ahead
  * schedulers do: a callback then arrives before the audio time it is handed.
@@ -314,7 +325,7 @@ export interface TransportPort {
   seek(wholeNotes: number): void;
   /** The current position inside the loop. */
   position(): number;
-  /** "Right now" on the audio clock, in the unit that scheduled callbacks receive. */
+  /** "Right now" on the audio clock, in seconds: the clock scheduled callbacks are timed on. */
   now(): number;
   /**
    * Calls back each time playback reaches the position, on every pass of the
@@ -333,8 +344,9 @@ export interface TransportPort {
 
 /**
  * Something that makes sound: a synth, a sampler, a MIDI output. An audio time
- * may lie ahead of "now", and the sink then waits for it. A player sends its
- * calls in time order: no call is timed earlier than one it sent before.
+ * (seconds on the transport's clock) may lie ahead of "now", and the sink then
+ * waits for it. A player sends its calls in time order: no call is timed
+ * earlier than one it sent before, counted afresh after every allNotesOff.
  */
 export interface NoteSink {
   noteOn(pitches: readonly MidiNote[], audioTime: number): void;
@@ -381,8 +393,18 @@ export interface Player {
   subscribe(listener: (state: PlayerState) => void): Unsubscribe;
   /** Starts playback. Returns false, and stays stopped, when there is nothing to play. */
   play(): boolean;
+  /** Stops playback and silences every sink. While stopped it cuts a preview that still rings. */
   stop(): void;
   toggle(): void;
+  /**
+   * Sounds one step of the active sequence once, outside playback: its own
+   * pitches for its own length at the store's tempo, whatever its tie says.
+   * This is what a click on a step, or adding one, lets the user hear. A
+   * preview still ringing is cut first, and starting playback cuts it too.
+   * Returns whether anything was sounded: false while playing, for a rest and
+   * for a step the active sequence does not hold.
+   */
+  previewStep(stepId: StepId): boolean;
   /** Stops and detaches from the store. The player cannot be used afterwards. */
   dispose(): void;
 }
@@ -422,7 +444,17 @@ export interface QuantizedStep {
 
 export type RecorderState =
   | { readonly status: 'idle' }
-  | { readonly status: 'recording'; readonly capturedNotes: number };
+  | {
+      readonly status: 'recording';
+      /** Notes struck in this take so far. */
+      readonly capturedNotes: number;
+      /**
+       * Keys that are down right now. With capturedNotes it makes every press
+       * and release a change of state, so a listener knows when takeSoFar()
+       * has something new.
+       */
+      readonly heldNotes: number;
+    };
 
 export interface RecorderOptions<P> {
   readonly store: Store<P>;
@@ -437,7 +469,7 @@ export interface RecorderOptions<P> {
   readonly transposeSemitones?: number;
 }
 
-export interface Recorder {
+export interface Recorder<P> {
   getState(): RecorderState;
   subscribe(listener: (state: RecorderState) => void): Unsubscribe;
   /**
@@ -460,6 +492,15 @@ export interface Recorder {
   stop(timeMs?: number): readonly StepId[];
   /** Ends the take and discards it. */
   cancel(): void;
+  /**
+   * The running take as the steps stop(timeMs) would append at this moment,
+   * for a view that draws the take while it is played. Nothing is changed: the
+   * sequence gets the take only when it stops. Empty while idle and before the
+   * first note. Call it after a change of state, or on every frame with the
+   * current time to watch a held note grow.
+   * @throws RangeError as stop() does, for a take too long to write out.
+   */
+  takeSoFar(timeMs?: number): readonly StepDraft<P>[];
 }
 
 // ---------------------------------------------------------------------------
@@ -470,21 +511,32 @@ export interface Recorder {
 export type SessionState =
   | { readonly status: 'stopped' }
   | { readonly status: 'playing'; readonly playheadStepId: StepId | null }
-  | { readonly status: 'recording'; readonly capturedNotes: number };
+  | {
+      readonly status: 'recording';
+      readonly capturedNotes: number;
+      readonly heldNotes: number;
+    };
 
 export interface Session {
   getState(): SessionState;
   subscribe(listener: (state: SessionState) => void): Unsubscribe;
   /** Starts playback unless recording. Returns whether playback started. */
   play(): boolean;
-  /** Starts a take unless playing. Returns whether recording started. */
+  /** Starts a take unless playing, cutting a preview that still rings. Returns whether recording started. */
   record(): boolean;
   /**
-   * Stops whichever of the two is running. timeMs closes the take when
-   * recording. Returns the ids of the steps a take appended, as Recorder.stop
-   * does (and throws as it does).
+   * Stops whichever of the two is running; with neither running it cuts a
+   * preview that still rings. timeMs closes the take when recording. Returns
+   * the ids of the steps a take appended, as Recorder.stop does (and throws as
+   * it does).
    */
   stop(timeMs?: number): readonly StepId[];
+  /**
+   * Lets the user hear a step that was clicked or just added, as
+   * Player.previewStep does, but only while stopped: during playback and
+   * during a take it does nothing. Returns whether anything was sounded.
+   */
+  previewStep(stepId: StepId): boolean;
   /** Stops playback when playing; otherwise starts it, unless recording. */
   togglePlay(): void;
   /** Ends the take when recording (timeMs closes it); otherwise starts one, unless playing. */

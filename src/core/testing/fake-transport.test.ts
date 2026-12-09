@@ -427,6 +427,52 @@ describe('audio time', () => {
   });
 });
 
+describe('letTimePass', () => {
+  it('moves the audio clock of a stopped transport and leaves the playhead where it is', () => {
+    const transport = createFakeTransport();
+    transport.setLoopLength(1);
+    transport.seek(0.25);
+
+    transport.letTimePass(1.5);
+    transport.letTimePass(0.5);
+
+    expect(transport.now()).toBe(2);
+    expect(transport.position()).toBe(0.25);
+    expect(transport.running).toBe(false);
+  });
+
+  it('runs the actions that become due, and fires no scheduled callback', () => {
+    const transport = createFakeTransport();
+    const log: string[] = [];
+    transport.schedule(0, () => log.push('callback'));
+    transport.atAudioTime(1, () => log.push('action'));
+
+    transport.letTimePass(0.5);
+    expect(log).toEqual([]);
+
+    transport.letTimePass(0.5);
+    expect(log).toEqual(['action']);
+  });
+
+  it('does nothing while running: there, time passes by advance()', () => {
+    const transport = createFakeTransport();
+    transport.start();
+
+    transport.letTimePass(1);
+
+    expect(transport.now()).toBe(0);
+  });
+
+  it.each([0, -1])('ignores a wait of %d seconds: the clock never runs backwards', (seconds) => {
+    const transport = createFakeTransport();
+    transport.letTimePass(1);
+
+    transport.letTimePass(seconds);
+
+    expect(transport.now()).toBe(1);
+  });
+});
+
 describe('atAudioTime', () => {
   it('runs the action at once when the time has already been reached', () => {
     const transport = runningTransport(1);

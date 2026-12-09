@@ -71,7 +71,7 @@ interface FakeStore {
 /** A store that only remembers what it was asked to do. Its tempo is 120 unless set. */
 function createFakeStore(kind: StepKind<Key> = keyKind): FakeStore {
   let state: SequencerState<Key> = {
-    sequences: [{ id: 'q1', name: '1', steps: [] }],
+    sequences: [{ id: 'q1', name: null, steps: [] }],
     activeSequenceId: 'q1',
     selectedStepId: null,
     tempoBpm: 120,
@@ -105,7 +105,7 @@ function createFakeStore(kind: StepKind<Key> = keyKind): FakeStore {
 }
 
 interface Setup {
-  readonly recorder: Recorder;
+  readonly recorder: Recorder<Key>;
   readonly fake: FakeStore;
 }
 
@@ -144,7 +144,7 @@ function silent(num: number, den: number, tie = false): StepDraft<Key> {
   return { payload: SILENT_KEY, duration: duration(num, den), tie, rest: true };
 }
 
-function listenTo(recorder: Recorder): RecorderState[] {
+function listenTo(recorder: Recorder<Key>): RecorderState[] {
   const heard: RecorderState[] = [];
   recorder.subscribe((state) => heard.push(state));
   return heard;
@@ -172,8 +172,8 @@ describe('createRecorder', () => {
 
       expect(recorder.start()).toBe(true);
 
-      expect(recorder.getState()).toEqual({ status: 'recording', capturedNotes: 0 });
-      expect(heard).toEqual([{ status: 'recording', capturedNotes: 0 }]);
+      expect(recorder.getState()).toEqual({ status: 'recording', capturedNotes: 0, heldNotes: 0 });
+      expect(heard).toEqual([{ status: 'recording', capturedNotes: 0, heldNotes: 0 }]);
     });
 
     it('returns false while a take is running, and leaves that take alone', () => {
@@ -184,7 +184,7 @@ describe('createRecorder', () => {
 
       expect(recorder.start()).toBe(false);
 
-      expect(recorder.getState()).toEqual({ status: 'recording', capturedNotes: 1 });
+      expect(recorder.getState()).toEqual({ status: 'recording', capturedNotes: 1, heldNotes: 1 });
       expect(heard).toEqual([]);
     });
 
@@ -210,8 +210,8 @@ describe('createRecorder', () => {
       recorder.noteOn(62, 250);
 
       expect(heard).toEqual([
-        { status: 'recording', capturedNotes: 1 },
-        { status: 'recording', capturedNotes: 2 },
+        { status: 'recording', capturedNotes: 1, heldNotes: 1 },
+        { status: 'recording', capturedNotes: 2, heldNotes: 2 },
       ]);
     });
 
@@ -254,6 +254,16 @@ describe('createRecorder', () => {
       expect(appendedDrafts(fake)).toEqual([sounding(60, 1, 4), sounding(60, 1, 16)]);
     });
 
+    it('still holds one key when the pitch is pressed again while it is held', () => {
+      const { recorder } = createSetup();
+      recorder.start();
+
+      recorder.noteOn(60, 0);
+      recorder.noteOn(60, 500);
+
+      expect(recorder.getState()).toEqual({ status: 'recording', capturedNotes: 2, heldNotes: 1 });
+    });
+
     it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
       'ignores a note whose time is %s',
       (brokenTime) => {
@@ -283,6 +293,18 @@ describe('createRecorder', () => {
       expect(appendedDrafts(fake)).toEqual([sounding(60, 1, 8), sounding(64, 1, 2)]);
     });
 
+    it('tells the subscribers that a key came up, so a view of the take can redraw', () => {
+      const { recorder } = createSetup();
+      recorder.start();
+      recorder.noteOn(60, 0);
+      recorder.noteOn(64, 250);
+      const heard = listenTo(recorder);
+
+      recorder.noteOff(60, 375);
+
+      expect(heard).toEqual([{ status: 'recording', capturedNotes: 2, heldNotes: 1 }]);
+    });
+
     it('is ignored for a pitch that is not held', () => {
       const { recorder, fake } = createSetup();
       recorder.start();
@@ -294,7 +316,11 @@ describe('createRecorder', () => {
       recorder.noteOff(60, 4_000);
       recorder.stop();
 
-      expect(heard.map((state) => state.status)).toEqual(['recording', 'idle']);
+      expect(heard).toEqual([
+        { status: 'recording', capturedNotes: 1, heldNotes: 1 },
+        { status: 'recording', capturedNotes: 1, heldNotes: 0 },
+        { status: 'idle' },
+      ]);
       expect(appendedDrafts(fake)).toEqual([sounding(60, 1, 8)]);
     });
 
@@ -579,7 +605,7 @@ describe('createRecorder', () => {
       recorder.stop(250);
 
       recorder.start();
-      expect(recorder.getState()).toEqual({ status: 'recording', capturedNotes: 0 });
+      expect(recorder.getState()).toEqual({ status: 'recording', capturedNotes: 0, heldNotes: 0 });
       recorder.noteOn(72, 10_000);
       recorder.stop(10_125);
 
@@ -684,7 +710,7 @@ describe('createRecorder', () => {
       recorder.noteOn(60, 0);
       recorder.cancel();
 
-      expect(heard).toEqual([{ status: 'recording', capturedNotes: 0 }]);
+      expect(heard).toEqual([{ status: 'recording', capturedNotes: 0, heldNotes: 0 }]);
     });
 
     it('returns the same state object until the state changes', () => {
@@ -693,9 +719,99 @@ describe('createRecorder', () => {
       recorder.noteOn(60, 0);
 
       const before = recorder.getState();
-      recorder.noteOff(60, 100);
+      // Nobody holds this key, so nothing about the take changes.
+      recorder.noteOff(62, 100);
+      recorder.takeSoFar(200);
 
       expect(recorder.getState()).toBe(before);
+    });
+  });
+
+  describe('takeSoFar', () => {
+    it('is empty while idle and before the first note', () => {
+      const { recorder } = createSetup();
+
+      expect(recorder.takeSoFar(1_000)).toEqual([]);
+      recorder.start();
+      expect(recorder.takeSoFar(1_000)).toEqual([]);
+    });
+
+    it('gives the take as stop would append it, and changes nothing', () => {
+      const { recorder, fake } = createSetup();
+      recorder.start();
+      recorder.noteOn(60, 0);
+      recorder.noteOff(60, 500);
+      recorder.noteOn(62, 750);
+      const before = recorder.getState();
+      const heard = listenTo(recorder);
+
+      const soFar = recorder.takeSoFar(1_000);
+
+      expect(soFar).toEqual([sounding(60, 1, 4), silent(1, 8), sounding(62, 1, 8)]);
+      expect(fake.dispatched).toEqual([]);
+      expect(recorder.getState()).toBe(before);
+      expect(heard).toEqual([]);
+      recorder.stop(1_000);
+      expect(appendedDrafts(fake)).toEqual(soFar);
+    });
+
+    it('closes a held note at the given time, so the note grows as time passes', () => {
+      const { recorder } = createSetup();
+      recorder.start();
+      recorder.noteOn(60, 0);
+
+      expect(recorder.takeSoFar(250)).toEqual([sounding(60, 1, 8)]);
+      expect(recorder.takeSoFar(500)).toEqual([sounding(60, 1, 4)]);
+    });
+
+    it('closes a held note at the last note event when no usable time is given', () => {
+      const { recorder } = createSetup();
+      recorder.start();
+      recorder.noteOn(60, 0);
+      recorder.noteOn(64, 500);
+      recorder.noteOff(64, 750);
+
+      const closedAtLastEvent = [sounding(60, 1, 4), sounding(64, 1, 8)];
+      expect(recorder.takeSoFar()).toEqual(closedAtLastEvent);
+      expect(recorder.takeSoFar(Number.NaN)).toEqual(closedAtLastEvent);
+    });
+
+    it('is quantised at the tempo the store has at that moment', () => {
+      const { recorder, fake } = createSetup();
+      recorder.start();
+      recorder.noteOn(60, 0);
+      recorder.noteOff(60, 500);
+
+      fake.setTempo(60);
+
+      // Half a second is a quarter note at 120 beats per minute and an eighth at 60.
+      expect(recorder.takeSoFar(500)).toEqual([sounding(60, 1, 8)]);
+    });
+
+    it('is empty again once the take has stopped or was cancelled', () => {
+      const { recorder } = createSetup();
+      recorder.start();
+      recorder.noteOn(60, 0);
+      recorder.stop(250);
+      expect(recorder.takeSoFar(250)).toEqual([]);
+
+      recorder.start();
+      recorder.noteOn(60, 1_000);
+      recorder.cancel();
+      expect(recorder.takeSoFar(1_250)).toEqual([]);
+    });
+
+    it('throws a RangeError for a take too long to write out, and leaves the take running', () => {
+      const { recorder } = createSetup();
+      recorder.start();
+      recorder.noteOn(60, 0);
+
+      expect(() => recorder.takeSoFar((MAX_TAKE_SLOTS + 1) * SIXTEENTH_GRID_SLOT_MS)).toThrow(
+        RangeError,
+      );
+
+      expect(recorder.getState().status).toBe('recording');
+      expect(recorder.takeSoFar(250)).toEqual([sounding(60, 1, 8)]);
     });
   });
 
@@ -703,6 +819,8 @@ describe('createRecorder', () => {
     interface Model {
       recording: boolean;
       capturedNotes: number;
+      /** The keys that are down in the running take. */
+      held: Set<MidiNote>;
       batches: number;
       clockMs: number;
     }
@@ -723,7 +841,7 @@ describe('createRecorder', () => {
 
     function expectRealToMatch(model: Model, real: Setup): void {
       const expectedState: RecorderState = model.recording
-        ? { status: 'recording', capturedNotes: model.capturedNotes }
+        ? { status: 'recording', capturedNotes: model.capturedNotes, heldNotes: model.held.size }
         : { status: 'idle' };
       expect(real.recorder.getState()).toEqual(expectedState);
       expect(real.fake.dispatched).toHaveLength(model.batches);
@@ -736,6 +854,7 @@ describe('createRecorder', () => {
         if (!model.recording) {
           model.recording = true;
           model.capturedNotes = 0;
+          model.held.clear();
         }
         expectRealToMatch(model, real);
       },
@@ -750,6 +869,7 @@ describe('createRecorder', () => {
           real.recorder.noteOn(pitch, model.clockMs);
           if (model.recording && isOnKeyboard(pitch)) {
             model.capturedNotes += 1;
+            model.held.add(pitch);
           }
           expectRealToMatch(model, real);
         },
@@ -763,6 +883,9 @@ describe('createRecorder', () => {
         run(model, real) {
           model.clockMs += waitMs;
           real.recorder.noteOff(pitch, model.clockMs);
+          if (model.recording) {
+            model.held.delete(pitch);
+          }
           expectRealToMatch(model, real);
         },
         toString: () => `noteOff(${pitch}) after ${waitMs} ms`,
@@ -774,11 +897,16 @@ describe('createRecorder', () => {
         check: () => true,
         run(model, real) {
           const capturedNotes = model.recording ? model.capturedNotes : 0;
-          real.recorder.stop(timed ? model.clockMs : undefined);
+          const stopTime = timed ? model.clockMs : undefined;
+          const soFar = real.recorder.takeSoFar(stopTime);
+          real.recorder.stop(stopTime);
           model.recording = false;
+          expect(soFar.length > 0).toBe(capturedNotes > 0);
           if (capturedNotes > 0) {
             model.batches += 1;
             const drafts = draftsIn(real.fake.dispatched.at(-1));
+            // What a view was shown the moment before is exactly what the take wrote.
+            expect(drafts).toEqual(soFar);
             expect(drafts.filter(isAttack)).toHaveLength(capturedNotes);
             expect(drafts.every(hasLadderLength)).toBe(true);
             expect(drafts.every(isSilentWhenRest)).toBe(true);
@@ -803,7 +931,7 @@ describe('createRecorder', () => {
     const arbitraryPitch = fc.constantFrom(60, 62, 64, PITCH_BELOW_THE_KEYBOARD);
     const arbitraryWaitMs = fc.integer({ min: 0, max: 700 });
 
-    it('counts the accepted notes, and appends one batch with one attack per note for every take that has notes', () => {
+    it('counts the accepted notes and the held keys, and appends one batch with one attack per note for every take that has notes', () => {
       const arbitraryCommands = fc.commands(
         [
           fc.constant(startCommand),
@@ -822,7 +950,7 @@ describe('createRecorder', () => {
       fc.assert(
         fc.property(arbitraryCommands, (commands) => {
           const setup = (): { model: Model; real: Setup } => ({
-            model: { recording: false, capturedNotes: 0, batches: 0, clockMs: 0 },
+            model: { recording: false, capturedNotes: 0, held: new Set(), batches: 0, clockMs: 0 },
             real: createSetup(),
           });
           fc.modelRun(setup, commands);

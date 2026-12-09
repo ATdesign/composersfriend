@@ -1,8 +1,9 @@
 /**
  * A hand-cranked transport for tests.
  *
- * Nothing moves until a test calls advance(), so playback can be stepped
- * through deterministically, without timers or an audio clock.
+ * Nothing moves until a test calls advance() or, while stopped, letTimePass(),
+ * so playback can be stepped through deterministically, without timers or an
+ * audio clock.
  *
  * The position means "about to play this point": advance(d) plays the
  * half-open interval from the position up to, but not including, position + d.
@@ -23,6 +24,12 @@ export interface FakeTransport extends TransportPort {
    * at the same position in scheduling order). Does nothing while stopped.
    */
   advance(wholeNotes: number): void;
+  /**
+   * Moves the audio clock on by the given seconds without playing, as time
+   * passes for a stopped transport, and runs the actions that become due.
+   * Does nothing while running: there, time passes by advance().
+   */
+  letTimePass(seconds: number): void;
   readonly running: boolean;
   readonly tempoBpm: number;
   /** Zero until a loop length is set; without one the transport plays straight on. */
@@ -224,6 +231,14 @@ export function createFakeTransport(): FakeTransport {
         remaining -= next.distance;
         fire(next.scheduled);
       }
+    },
+
+    letTimePass(seconds: number): void {
+      if (isRunning || seconds <= 0) {
+        return;
+      }
+      audioClock += seconds;
+      runDueActions();
     },
 
     get running(): boolean {

@@ -3,7 +3,9 @@
  *
  * The recorder only collects note-on and note-off times while a take runs.
  * When the take stops, the notes are snapped to the grid at the store's tempo
- * and appended as one change, so listeners see the whole take arrive at once.
+ * and appended as one change, so the sequence gets the whole take at once.
+ * Until then a view can ask for the take so far and draw it; that reads the
+ * same notes through the same quantiser and changes nothing.
  */
 
 import { createSignal, type Unsubscribe } from '../bus/signal.ts';
@@ -36,9 +38,22 @@ interface Take<P> {
 
 const IDLE: RecorderState = Object.freeze({ status: 'idle' });
 const NO_STEPS: readonly StepId[] = Object.freeze([]);
+const NO_DRAFTS: readonly StepDraft<never>[] = Object.freeze([]);
 
 function emptyTake<P>(): Take<P> {
   return { notes: [], payloads: new Map() };
+}
+
+function isHeld(note: CapturedNote): boolean {
+  return note.offMs === null;
+}
+
+function recordingStateOf(notes: readonly CapturedNote[]): RecorderState {
+  return {
+    status: 'recording',
+    capturedNotes: notes.length,
+    heldNotes: notes.filter(isHeld).length,
+  };
 }
 
 /**
@@ -47,7 +62,7 @@ function emptyTake<P>(): Take<P> {
  * @throws RangeError when the grid is not on the store's duration ladder, or
  * transposeSemitones is not a whole number.
  */
-export function createRecorder<P>(options: RecorderOptions<P>): Recorder {
+export function createRecorder<P>(options: RecorderOptions<P>): Recorder<P> {
   const { store, grid } = options;
   const { kind, ladder } = store.config;
   const transposeSemitones = options.transposeSemitones ?? 0;
@@ -63,13 +78,14 @@ export function createRecorder<P>(options: RecorderOptions<P>): Recorder {
   /** Empty while idle. */
   let take: Take<P> = emptyTake();
 
-  function setState(next: RecorderState): void {
-    state = next;
-    stateChanged.emit(next);
-  }
-
   function isRecording(): boolean {
     return state.status === 'recording';
+  }
+
+  /** Tells the listeners what the running take holds now. */
+  function announceTake(): void {
+    state = recordingStateOf(take.notes);
+    stateChanged.emit(state);
   }
 
   /** The written pitch of a played one: the player's transposition taken off again. Null outside 0..127. */
@@ -82,11 +98,14 @@ export function createRecorder<P>(options: RecorderOptions<P>): Recorder {
     return kind.fromPitch === undefined ? null : kind.fromPitch(pitch);
   }
 
-  function releaseHeldNote(pitch: MidiNote, timeMs: number): void {
-    const held = take.notes.find((note) => note.pitch === pitch && note.offMs === null);
-    if (held !== undefined) {
-      held.offMs = timeMs;
+  /** Marks the key as released. Returns whether it was down. */
+  function releaseHeldNote(pitch: MidiNote, timeMs: number): boolean {
+    const held = take.notes.find((note) => note.pitch === pitch && isHeld(note));
+    if (held === undefined) {
+      return false;
     }
+    held.offMs = timeMs;
+    return true;
   }
 
   /** Empties the recorder and hands over what it held. The state goes idle without a word yet. */
@@ -106,12 +125,27 @@ export function createRecorder<P>(options: RecorderOptions<P>): Recorder {
     return { payload, duration: step.duration, tie: step.tie, rest: false };
   }
 
-  function appendToActiveSequence(finished: Take<P>, endMs: number): readonly StepId[] {
+  /**
+   * A take as steps, snapped to the grid at the store's tempo. Notes still
+   * held are closed at timeMs, or at the last note event when there is no
+   * usable time. An empty take has no steps.
+   */
+  function draftsOf(from: Take<P>, timeMs: number | undefined): readonly StepDraft<P>[] {
+    if (from.notes.length === 0) {
+      return NO_DRAFTS;
+    }
     const { tempoBpm } = store.getState();
-    const steps = quantizeNotes(finished.notes, { tempoBpm, grid, ladder, endMs });
-    const commands = steps.map(
-      (step): Command<P> => ({ type: 'appendStep', draft: draftFor(step, finished.payloads) }),
+    const endMs = usableTime(timeMs) ?? latestEventTime(from.notes);
+    return quantizeNotes(from.notes, { tempoBpm, grid, ladder, endMs }).map((step) =>
+      draftFor(step, from.payloads),
     );
+  }
+
+  function appendToActiveSequence(drafts: readonly StepDraft<P>[]): readonly StepId[] {
+    if (drafts.length === 0) {
+      return NO_STEPS;
+    }
+    const commands = drafts.map((draft): Command<P> => ({ type: 'appendStep', draft }));
     return store.dispatch({ type: 'batch', commands }).createdStepIds;
   }
 
@@ -128,7 +162,7 @@ export function createRecorder<P>(options: RecorderOptions<P>): Recorder {
       if (kind.fromPitch === undefined || isRecording()) {
         return false;
       }
-      setState({ status: 'recording', capturedNotes: 0 });
+      announceTake();
       return true;
     },
 
@@ -145,13 +179,13 @@ export function createRecorder<P>(options: RecorderOptions<P>): Recorder {
       releaseHeldNote(written, timeMs);
       take.notes.push({ pitch: written, onMs: timeMs, offMs: null });
       take.payloads.set(written, payload);
-      setState({ status: 'recording', capturedNotes: take.notes.length });
+      announceTake();
     },
 
     noteOff(pitch: MidiNote, timeMs: number): void {
       const written = writtenPitch(pitch);
-      if (written !== null && Number.isFinite(timeMs)) {
-        releaseHeldNote(written, timeMs);
+      if (written !== null && Number.isFinite(timeMs) && releaseHeldNote(written, timeMs)) {
+        announceTake();
       }
     },
 
@@ -164,11 +198,7 @@ export function createRecorder<P>(options: RecorderOptions<P>): Recorder {
       // listener nor a take that cannot be written leaves the recorder recording.
       const finished = detachTake();
       try {
-        if (finished.notes.length === 0) {
-          return NO_STEPS;
-        }
-        const endMs = usableTime(timeMs) ?? latestEventTime(finished.notes);
-        return appendToActiveSequence(finished, endMs);
+        return appendToActiveSequence(draftsOf(finished, timeMs));
       } finally {
         stateChanged.emit(IDLE);
       }
@@ -180,10 +210,14 @@ export function createRecorder<P>(options: RecorderOptions<P>): Recorder {
         stateChanged.emit(IDLE);
       }
     },
+
+    takeSoFar(timeMs?: number): readonly StepDraft<P>[] {
+      return draftsOf(take, timeMs);
+    },
   };
 }
 
-/** The stop time when one was given and is a finite number. */
+/** The time when one was given and is a finite number. */
 function usableTime(timeMs: number | undefined): number | null {
   return timeMs !== undefined && Number.isFinite(timeMs) ? timeMs : null;
 }

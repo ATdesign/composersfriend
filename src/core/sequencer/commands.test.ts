@@ -7,7 +7,13 @@ import {
   MAX_TEMPO_BPM,
   MIN_TEMPO_BPM,
 } from '../time/duration.ts';
-import { activeSequence, applyCommand, createInitialState, findStep } from './commands.ts';
+import {
+  activeSequence,
+  applyCommand,
+  createInitialState,
+  findStep,
+  sequenceLabel,
+} from './commands.ts';
 import type {
   Command,
   CommandOutcome,
@@ -137,9 +143,9 @@ function nth<T>(items: readonly T[], index: number): T {
 // ---------------------------------------------------------------------------
 
 describe('createInitialState', () => {
-  it('starts with one empty, active sequence named "1" and nothing selected', () => {
+  it('starts with one empty, active sequence without a name and nothing selected', () => {
     expect(createInitialState(config)).toEqual({
-      sequences: [{ id: 'q1', name: '1', steps: [] }],
+      sequences: [{ id: 'q1', name: null, steps: [] }],
       activeSequenceId: 'q1',
       selectedStepId: null,
       tempoBpm: DEFAULT_TEMPO_BPM,
@@ -188,6 +194,50 @@ describe('activeSequence and findStep', () => {
   it('throw a RangeError for a state whose active sequence does not exist', () => {
     const broken = { ...createInitialState(config), activeSequenceId: 'q99' };
     expect(() => activeSequence(broken)).toThrow(RangeError);
+  });
+});
+
+describe('sequenceLabel', () => {
+  function labelsOf(state: State): string[] {
+    return state.sequences.map(sequenceLabel);
+  }
+
+  it('is the position of a part without a name, counted from 1', () => {
+    const state = stateAfter(createInitialState(config), [
+      { type: 'addSequence' },
+      { type: 'addSequence' },
+    ]);
+    expect(labelsOf(state)).toEqual(['1', '2', '3']);
+  });
+
+  it('is the name of a part that has one', () => {
+    const state = stateAfter(createInitialState(config), [
+      { type: 'addSequence', name: 'verse' },
+      { type: 'addSequence' },
+    ]);
+    expect(labelsOf(state)).toEqual(['1', 'verse', '3']);
+  });
+
+  it('never repeats a number after a part was removed and another added', () => {
+    const three = stateAfter(createInitialState(config), [
+      { type: 'addSequence' },
+      { type: 'addSequence' },
+    ]);
+    const state = stateAfter(three, [
+      { type: 'removeSequence', sequenceId: nth(three.sequences, 1).id },
+      { type: 'addSequence' },
+    ]);
+    // With stored default names this read 1, 3, 3.
+    expect(labelsOf(state)).toEqual(['1', '2', '3']);
+  });
+
+  it('goes back to the position when the name is taken away', () => {
+    const named = stateAfter(createInitialState(config), [
+      { type: 'renameSequence', sequenceId: 'q1', name: 'intro' },
+    ]);
+    const unnamed = stateAfter(named, [{ type: 'renameSequence', sequenceId: 'q1', name: '' }]);
+    expect(labelsOf(named)).toEqual(['intro']);
+    expect(labelsOf(unnamed)).toEqual(['1']);
   });
 });
 
@@ -761,9 +811,11 @@ describe('clearSteps', () => {
   });
 
   it('keeps the id and the name of the sequence', () => {
-    const state = stateWith('ABC');
+    const state = stateAfter(stateWith('ABC'), [
+      { type: 'renameSequence', sequenceId: 'q1', name: 'verse' },
+    ]);
     const cleared = accept(state, { type: 'clearSteps' }).state;
-    expect(activeSequence(cleared)).toEqual({ id: 'q1', name: '1', steps: [] });
+    expect(activeSequence(cleared)).toEqual({ id: 'q1', name: 'verse', steps: [] });
   });
 
   it('changes nothing when the sequence is already empty', () => {
@@ -921,14 +973,14 @@ describe('addSequence', () => {
     expect(outcome.createdStepIds).toEqual([]);
   });
 
-  it('names the sequence after its position when no name is given', () => {
+  it('gives the sequence no name when none is given, or a blank one', () => {
     const second = accept(createInitialState(config), { type: 'addSequence' }).state;
-    const third = accept(second, { type: 'addSequence' }).state;
-    expect(third.sequences.map((sequence) => sequence.name)).toEqual(['1', '2', '3']);
+    const third = accept(second, { type: 'addSequence', name: '  ' }).state;
+    expect(third.sequences.map((sequence) => sequence.name)).toEqual([null, null, null]);
   });
 
-  it('uses the name it is given', () => {
-    const state = accept(createInitialState(config), { type: 'addSequence', name: 'chorus' });
+  it('uses the name it is given, without the blanks around it', () => {
+    const state = accept(createInitialState(config), { type: 'addSequence', name: ' chorus ' });
     expect(activeSequence(state.state).name).toBe('chorus');
   });
 
@@ -939,7 +991,7 @@ describe('addSequence', () => {
     });
     expect(activeSequence(outcome.state)).toEqual({
       id: 'q3',
-      name: '2',
+      name: null,
       steps: [
         { id: 's4', payload: 'X', duration: { num: 1, den: 4 }, tie: false, rest: false },
         { id: 's5', payload: 'Y', duration: { num: 1, den: 4 }, tie: false, rest: true },
@@ -986,9 +1038,9 @@ describe('duplicateSequence', () => {
 
   it('copies the sequence it is told to copy', () => {
     const first = stateWith('AB');
-    const second = stateAfter(first, [{ type: 'addSequence' }, append('C')]);
+    const second = stateAfter(first, [{ type: 'addSequence', name: 'bridge' }, append('C')]);
     const copied = accept(second, { type: 'duplicateSequence', sequenceId: 'q1' }).state;
-    expect(copied.sequences.map((sequence) => sequence.name)).toEqual(['1', '2', '1']);
+    expect(copied.sequences.map((sequence) => sequence.name)).toEqual([null, 'bridge', null]);
     expect(word(copied)).toBe('AB');
   });
 
@@ -1014,10 +1066,12 @@ describe('removeSequence', () => {
   }
 
   it('empties the only sequence instead of removing it, keeping its id and name', () => {
-    const start = stateWith('AB');
+    const start = stateAfter(stateWith('AB'), [
+      { type: 'renameSequence', sequenceId: 'q1', name: 'verse' },
+    ]);
     const state = accept(start, { type: 'selectStep', stepId: idOf(start, 'A') }).state;
     const emptied = accept(state, { type: 'removeSequence' }).state;
-    expect(emptied.sequences).toEqual([{ id: 'q1', name: '1', steps: [] }]);
+    expect(emptied.sequences).toEqual([{ id: 'q1', name: 'verse', steps: [] }]);
     expect(emptied.activeSequenceId).toBe('q1');
     expect(emptied.selectedStepId).toBeNull();
   });
@@ -1098,8 +1152,30 @@ describe('renameSequence', () => {
     expect(activeSequence(renamed.state).steps).toBe(activeSequence(state).steps);
   });
 
-  it('changes nothing when the sequence already has that name', () => {
-    expectNoChange(stateWith('A'), { type: 'renameSequence', sequenceId: 'q1', name: '1' });
+  it('drops the blanks around a name', () => {
+    const renamed = accept(stateWith('A'), {
+      type: 'renameSequence',
+      sequenceId: 'q1',
+      name: '  second verse ',
+    });
+    expect(activeSequence(renamed.state).name).toBe('second verse');
+  });
+
+  it.each([null, '', '   '])('takes the name away when it is given %j', (noName) => {
+    const named = stateAfter(stateWith('A'), [
+      { type: 'renameSequence', sequenceId: 'q1', name: 'intro' },
+    ]);
+    const renamed = accept(named, { type: 'renameSequence', sequenceId: 'q1', name: noName });
+    expect(activeSequence(renamed.state).name).toBeNull();
+  });
+
+  it('changes nothing when the sequence already has that name, or already has none', () => {
+    const named = stateAfter(stateWith('A'), [
+      { type: 'renameSequence', sequenceId: 'q1', name: 'intro' },
+    ]);
+    expectNoChange(named, { type: 'renameSequence', sequenceId: 'q1', name: ' intro ' });
+    expectNoChange(stateWith('A'), { type: 'renameSequence', sequenceId: 'q1', name: null });
+    expectNoChange(stateWith('A'), { type: 'renameSequence', sequenceId: 'q1', name: ' ' });
   });
 
   it('rejects an unknown sequence', () => {
@@ -1159,10 +1235,10 @@ describe('replaceSequences', () => {
     ]);
   });
 
-  it('names a part that comes without a name after its position among the new ones', () => {
+  it('leaves a part that comes without a name without one', () => {
     const next = accept(stateWith('A'), twoParts).state;
 
-    expect(next.sequences.map((sequence) => sequence.name)).toEqual(['verse', '2']);
+    expect(next.sequences.map((sequence) => sequence.name)).toEqual(['verse', null]);
   });
 
   it('fills the gaps of a draft as appendStep does', () => {
@@ -1180,7 +1256,7 @@ describe('replaceSequences', () => {
 
     const next = accept(state, { type: 'replaceSequences', sequences: [] }).state;
 
-    expect(next.sequences).toEqual([{ id: `q${state.nextId}`, name: '1', steps: [] }]);
+    expect(next.sequences).toEqual([{ id: `q${state.nextId}`, name: null, steps: [] }]);
     expect(next.activeSequenceId).toBe(`q${state.nextId}`);
   });
 
@@ -1292,7 +1368,7 @@ describe('batch', () => {
 describe('a command that changes nothing', () => {
   it('returns the state it was given, also when a part is renamed to the name it has', () => {
     const state = stateAfter(stateWith('AB'), [{ type: 'addSequence', name: 'verse' }]);
-    expectNoChange(state, { type: 'renameSequence', sequenceId: 'q1', name: '1' });
+    expectNoChange(state, { type: 'renameSequence', sequenceId: 'q1', name: null });
     expectNoChange(state, {
       type: 'renameSequence',
       sequenceId: nth(state.sequences, 1).id,

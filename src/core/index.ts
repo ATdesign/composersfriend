@@ -41,6 +41,7 @@ export {
   applyCommand,
   createInitialState,
   findStep,
+  sequenceLabel,
 } from './sequencer/commands.ts';
 
 // Sequencer: compiled timeline

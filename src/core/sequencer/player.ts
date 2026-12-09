@@ -20,13 +20,20 @@
  * audio time, and when the sound last changed. From these it knows whether
  * the step under the transport has been struck yet, never strikes a step twice
  * for one instant, and never sends the sinks a call timed before an earlier one.
+ *
+ * While stopped the player can also sound a single step once, so that a click
+ * on a step is heard. Such a preview is handed to the sinks whole, its release
+ * queued behind its attack, because the player owns no timer. Whatever would
+ * collide with a preview that still rings (the next preview, playback, Stop)
+ * silences the sinks first.
  */
 
 import { createSignal, type Unsubscribe } from '../bus/signal.ts';
 import { transposePitches } from '../pitch/pitch.ts';
 import type { MidiNote } from '../pitch/types.ts';
+import { durationToSeconds } from '../time/duration.ts';
 import { fractionToNumber } from '../time/fraction.ts';
-import { activeSequence } from './commands.ts';
+import { activeSequence, findStep } from './commands.ts';
 import { compile, spanAt, spanOf } from './compile.ts';
 import type {
   CompiledTimeline,
@@ -36,6 +43,7 @@ import type {
   PlayerState,
   Sequence,
   SequenceId,
+  Step,
   StepId,
   StepSpan,
 } from './types.ts';
@@ -141,6 +149,8 @@ export function createPlayer<P>(options: PlayerOptions<P>): Player {
   let reached: Arrival | null = null;
   /** Grows whenever the schedule is replaced or dropped; older callbacks then do nothing. */
   let generation = 0;
+  /** The audio time at which the last preview is released. Not later than now when none rings. */
+  let previewEndsAt = Number.NEGATIVE_INFINITY;
   let disposed = false;
 
   function setState(next: PlayerState): void {
@@ -284,8 +294,49 @@ export function createPlayer<P>(options: PlayerOptions<P>): Player {
     scheduleSteps(next);
   }
 
+  /**
+   * Silences a preview that still rings or whose release is still queued, so
+   * that it can neither sound into what comes next nor release a note of it.
+   */
+  function cutPreview(): void {
+    if (previewEndsAt <= transport.now()) {
+      return;
+    }
+    previewEndsAt = Number.NEGATIVE_INFINITY;
+    tellEverySink([(sink) => sink.allNotesOff()]);
+  }
+
+  /** The pitches a step sounds on its own, as the sinks hear them; none for a rest. */
+  function pitchesOfStep(step: Step<P>): readonly MidiNote[] {
+    return step.rest ? SILENCE : transposePitches(kind.pitches(step.payload), transposeSemitones);
+  }
+
+  function previewStep(stepId: StepId): boolean {
+    if (disposed || playback !== null) {
+      return false;
+    }
+    const storeState = store.getState();
+    const step = findStep(storeState, stepId);
+    if (step === null) {
+      return false;
+    }
+    // A rest is heard too: it ends the preview before it.
+    cutPreview();
+    const pitches = pitchesOfStep(step);
+    if (pitches.length === 0) {
+      return false;
+    }
+    const from = transport.now();
+    const until = from + durationToSeconds(step.duration, storeState.tempoBpm);
+    // On the books before the sinks are told, so that a sink that throws leaves a preview that can be cut.
+    previewEndsAt = until;
+    tellEverySink([(sink) => sink.noteOn(pitches, from), (sink) => sink.noteOff(pitches, until)]);
+    return true;
+  }
+
   function stop(): void {
     if (playback === null) {
+      cutPreview();
       return;
     }
     generation += 1;
@@ -316,6 +367,7 @@ export function createPlayer<P>(options: PlayerOptions<P>): Player {
     if (start === null) {
       return false;
     }
+    cutPreview();
     follow({ sequence, timeline, tempoBpm: storeState.tempoBpm }, start);
     // The state is in place before the transport starts, in case it calls back at once.
     state = playingAt(sequence.id, null);
@@ -417,6 +469,8 @@ export function createPlayer<P>(options: PlayerOptions<P>): Player {
         stop();
       }
     },
+
+    previewStep,
 
     dispose(): void {
       // Final before anything is announced: a listener that throws on the last

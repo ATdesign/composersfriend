@@ -59,9 +59,10 @@ function sequenceIdFor(idNumber: number): SequenceId {
   return `q${idNumber}`;
 }
 
-/** Parts are named after their position when the caller gives no name: "1", "2", ... */
-function defaultSequenceName(position: number): string {
-  return `${position}`;
+/** A name as it is stored: without the blanks around it, and null when nothing is left. */
+function storedName(name: string | null | undefined): string | null {
+  const trimmed = name?.trim() ?? '';
+  return trimmed === '' ? null : trimmed;
 }
 
 function idsOf<P>(steps: readonly Step<P>[]): readonly StepId[] {
@@ -78,7 +79,7 @@ export function createInitialState<P>(
   options: InitialStateOptions = {},
 ): SequencerState<P> {
   const noSteps = { made: [], nextId: firstStepIdIn(FIRST_ID_NUMBER) };
-  const first = sequenceOf<P>(FIRST_ID_NUMBER, defaultSequenceName(1), noSteps);
+  const first = sequenceOf<P>(FIRST_ID_NUMBER, null, noSteps);
   return {
     sequences: [first.made],
     activeSequenceId: first.made.id,
@@ -104,6 +105,15 @@ export function activeSequence<P>(state: SequencerState<P>): Sequence<P> {
 /** A step of the active sequence, or null when that sequence has no such step. */
 export function findStep<P>(state: SequencerState<P>, stepId: StepId): Step<P> | null {
   return activeSequence(state).steps.find((step) => step.id === stepId) ?? null;
+}
+
+/**
+ * What a part is called on screen: the name the user gave it, otherwise its
+ * position among the parts, counted from 1.
+ * @param index Where the part stands in state.sequences, counted from 0.
+ */
+export function sequenceLabel(sequence: Sequence<unknown>, index: number): string {
+  return sequence.name ?? `${index + 1}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -195,7 +205,7 @@ function withActiveSequenceEmptied<P>(state: SequencerState<P>): SequencerState<
   return withSelection(withActiveSteps(state, []), null);
 }
 
-function withName<P>(sequence: Sequence<P>, name: string): Sequence<P> {
+function withName<P>(sequence: Sequence<P>, name: string | null): Sequence<P> {
   return sequence.name === name ? sequence : { ...sequence, name };
 }
 
@@ -303,7 +313,7 @@ function firstStepIdIn(newSequenceIdNumber: number): number {
 
 function sequenceOf<P>(
   idNumber: number,
-  name: string,
+  name: string | null,
   steps: Created<readonly Step<P>[]>,
 ): Created<Sequence<P>> {
   return { made: { id: sequenceIdFor(idNumber), name, steps: steps.made }, nextId: steps.nextId };
@@ -312,7 +322,7 @@ function sequenceOf<P>(
 /** Makes a part from drafts. One invalid draft fails it. */
 function createSequence<P>(
   kind: StepKind<P>,
-  name: string,
+  name: string | null,
   drafts: readonly StepDraft<P>[],
   nextId: number,
   fallbackDuration: Duration,
@@ -555,13 +565,7 @@ function addSequence<P>(
   name: string | undefined,
   drafts: readonly StepDraft<P>[],
 ): CommandOutcome<P> {
-  const created = createSequence(
-    kind,
-    name ?? defaultSequenceName(state.sequences.length + 1),
-    drafts,
-    state.nextId,
-    state.nextDuration,
-  );
+  const created = createSequence(kind, storedName(name), drafts, state.nextId, state.nextDuration);
   if (!created.ok) {
     return rejected(state, created.message);
   }
@@ -596,10 +600,10 @@ function selectSequence<P>(state: SequencerState<P>, sequenceId: SequenceId): Co
 function renameSequence<P>(
   state: SequencerState<P>,
   sequenceId: SequenceId,
-  name: string,
+  name: string | null,
 ): CommandOutcome<P> {
   return atSequence(state, sequenceId, (sequence) =>
-    settled(state, withSequence(state, withName(sequence, name))),
+    settled(state, withSequence(state, withName(sequence, storedName(name)))),
   );
 }
 
@@ -618,7 +622,7 @@ function replaceSequences<P>(
     const position = document.sequences.length + 1;
     const created = createSequence(
       kind,
-      draft.name ?? defaultSequenceName(position),
+      storedName(draft.name),
       draft.drafts,
       document.nextId,
       state.nextDuration,

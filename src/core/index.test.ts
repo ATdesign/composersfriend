@@ -84,6 +84,7 @@ describe('the public surface of the core', () => {
         'parsePartsText',
         'parseSequenceText',
         'quantizeNotes',
+        'sequenceLabel',
         'spanAt',
         'spanOf',
       ].sort(),

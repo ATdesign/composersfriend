@@ -45,7 +45,7 @@ interface ModelStep {
 
 interface ModelSequence {
   id: string;
-  name: string;
+  name: string | null;
   steps: ModelStep[];
 }
 
@@ -147,8 +147,13 @@ function mintStep(state: ModelState, draft: Draft): ModelStep {
   return step;
 }
 
-function mintSequence(state: ModelState, name: string): ModelSequence {
-  const sequence: ModelSequence = { id: `q${state.nextId}`, name, steps: [] };
+/** The model's own reading of the naming rule: blanks around a name go, and a blank name is none. */
+function nameKept(name: string | null): string | null {
+  return name === null || name.trim() === '' ? null : name.trim();
+}
+
+function mintSequence(state: ModelState, name: string | null): ModelSequence {
+  const sequence: ModelSequence = { id: `q${state.nextId}`, name: nameKept(name), steps: [] };
   state.nextId += 1;
   state.sequences.push(sequence);
   state.activeSequenceId = sequence.id;
@@ -488,7 +493,7 @@ function addSequence(name: string | null, drafts: readonly Draft[] | null): Scen
     },
     effect: (drafts ?? []).every(isUsableDraft)
       ? () => {
-          const sequence = mintSequence(state, name ?? `${state.sequences.length + 1}`);
+          const sequence = mintSequence(state, name);
           sequence.steps = (drafts ?? []).map((draft) => mintStep(state, draft));
           return idsOf(sequence.steps);
         }
@@ -551,12 +556,12 @@ function selectSequence(aim: SequenceAim): Scenario {
   );
 }
 
-function renameSequence(aim: SequenceAim, name: string): Scenario {
+function renameSequence(aim: SequenceAim, name: string | null): Scenario {
   return onSequence(
     aim,
     (sequenceId) => ({ type: 'renameSequence', sequenceId, name }),
     (sequence) => {
-      sequence.name = name;
+      sequence.name = nameKept(name);
       return [];
     },
   );
@@ -584,11 +589,11 @@ function replaceSequences(wanted: readonly WantedSequence[]): Scenario {
           const created: string[] = [];
           state.sequences = [];
           const parts = wanted.length === 0 ? [{ name: null, drafts: [] }] : wanted;
-          parts.forEach(({ name, drafts }, index) => {
-            const sequence = mintSequence(state, name ?? `${index + 1}`);
+          for (const { name, drafts } of parts) {
+            const sequence = mintSequence(state, name);
             sequence.steps = drafts.map((draft) => mintStep(state, draft));
             created.push(...idsOf(sequence.steps));
-          });
+          }
           state.activeSequenceId = sequenceAt(state, 0).id;
           return created;
         }
@@ -798,7 +803,9 @@ const anyDraft: fc.Arbitrary<Draft> = fc.record(
 );
 
 const anyDrafts = fc.array(anyDraft, { maxLength: 3 });
-const anyName = fc.constantFrom('intro', 'verse', 'chorus');
+// Names as a text field delivers them: some padded with blanks, some blank.
+const anyName = fc.constantFrom('intro', 'verse', 'chorus', ' bridge ', '', '  ');
+const anyOptionalName = fc.option(anyName, { nil: null });
 const anyFlag = fc.constantFrom<'tie' | 'rest'>('tie', 'rest');
 const anyDirection = fc.constantFrom<1 | -1>(1, -1);
 const anyPlacement = fc.constantFrom<'after' | 'end' | null>('after', 'end', null);
@@ -812,7 +819,7 @@ const anyTempo = fc.oneof(
 );
 const anyOptionalSequenceAim = fc.option(anySequenceAim, { nil: null });
 const anyWantedSequences: fc.Arbitrary<WantedSequence[]> = fc.array(
-  fc.record({ name: fc.option(anyName, { nil: null }), drafts: anyDrafts }),
+  fc.record({ name: anyOptionalName, drafts: anyDrafts }),
   { maxLength: 3 },
 );
 
@@ -886,7 +893,7 @@ const weightedScenarios: readonly (readonly [number, fc.Arbitrary<NamedScenario>
   [
     2,
     fc
-      .tuple(fc.option(anyName, { nil: null }), fc.option(anyDrafts, { nil: null }))
+      .tuple(anyOptionalName, fc.option(anyDrafts, { nil: null }))
       .map(([name, drafts]) => named('addSequence', [name, drafts], addSequence(name, drafts))),
   ],
   [2, anyOptionalSequenceAim.map((aim) => named('duplicateSequence', aim, duplicateSequence(aim)))],
@@ -895,7 +902,7 @@ const weightedScenarios: readonly (readonly [number, fc.Arbitrary<NamedScenario>
   [
     1,
     fc
-      .tuple(anySequenceAim, anyName)
+      .tuple(anySequenceAim, anyOptionalName)
       .map(([aim, name]) => named('renameSequence', [aim, name], renameSequence(aim, name))),
   ],
   [

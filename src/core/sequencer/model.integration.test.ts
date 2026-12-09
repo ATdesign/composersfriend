@@ -32,7 +32,7 @@ import {
   fraction,
   fractionToNumber,
 } from '../time/fraction.ts';
-import { activeSequence } from './commands.ts';
+import { activeSequence, sequenceLabel } from './commands.ts';
 import { compile } from './compile.ts';
 import {
   CHORD_OCTAVE_MAX,
@@ -476,7 +476,7 @@ describe('parts through the text format with the note kind', () => {
     const { sequences, activeSequenceId, selectedStepId } = store.getState();
     expect(changes).toHaveLength(1);
     expect(formatPartsText(sequences, noteKind)).toBe(text);
-    expect(sequences.map((sequence) => sequence.name)).toEqual(['1', '2', '3']);
+    expect(sequences.map(sequenceLabel)).toEqual(['1', '2', '3']);
     expect(activeSequenceId).toBe(sequences[0]?.id);
     expect(selectedStepId).toBeNull();
     expect(outcome.createdStepIds).toEqual(
@@ -727,7 +727,7 @@ function runsOf(sequence: Sequence<NotePayload>, grid: Duration): Run[] {
 }
 
 describe('a take recorded into the real store', () => {
-  function playTake(recorder: Recorder): void {
+  function playTake(recorder: Recorder<NotePayload>): void {
     recorder.start();
     recorder.noteOn(60, 1000);
     recorder.noteOff(60, 1375); // three slots: an eighth and a tied sixteenth
@@ -945,7 +945,7 @@ describe('any take recorded into the real store', () => {
     });
   }
 
-  function record(recorder: Recorder, take: Take): void {
+  function record(recorder: Recorder<NotePayload>, take: Take): void {
     recorder.start();
     for (const note of take.notes) {
       recorder.noteOn(note.pitch, note.onMs);
@@ -988,7 +988,7 @@ interface Rig {
   readonly transport: FakeTransport;
   readonly sink: RecordingSink;
   readonly player: Player;
-  readonly recorder: Recorder;
+  readonly recorder: Recorder<NotePayload>;
   readonly session: Session;
   /** Every state the session announced, oldest first. */
   readonly heard: SessionState[];
@@ -1076,7 +1076,11 @@ describe('a session over the real player and recorder', () => {
     expect(rig.session.play()).toBe(false);
     expect(rig.session.record()).toBe(true);
     rig.recorder.noteOn(67, 0);
-    expect(rig.session.getState()).toEqual({ status: 'recording', capturedNotes: 1 });
+    expect(rig.session.getState()).toEqual({
+      status: 'recording',
+      capturedNotes: 1,
+      heldNotes: 1,
+    });
     expect(rig.session.play()).toBe(false);
     expect(rig.transport.running).toBe(false);
     rig.recorder.noteOff(67, 250);
@@ -1094,6 +1098,81 @@ describe('a session over the real player and recorder', () => {
     expect(rig.sink.sounding()).toEqual([]);
     rig.transport.advance(0.125);
     expect(rig.sink.sounding()).toEqual([72]);
+  });
+
+  it('shows the take while it is played, and writes it to the sequence only when it stops', () => {
+    const rig = createRig('C4 1/4');
+    const changes = listenTo(rig.store);
+    const withoutId = ({ id: _id, ...content }: Step<NotePayload>): StepDraft<NotePayload> =>
+      content;
+
+    rig.session.record();
+    rig.recorder.noteOn(67, 0);
+    rig.recorder.noteOff(67, 250);
+    rig.recorder.noteOn(72, 500);
+
+    // The held C5 grows as time passes; the sequence still holds only what it held before.
+    expect(rig.recorder.takeSoFar(750)).toHaveLength(3);
+    const shownLast = rig.recorder.takeSoFar(1000);
+    expect(changes).toEqual([]);
+    expect(exportFrom(rig.store)).toBe('C4 1/4');
+
+    const appended = rig.session.stop(1000);
+
+    expect(changes).toHaveLength(1);
+    expect(exportFrom(rig.store)).toBe('C4 1/4; G4 1/8; B4 1/8 rest; C5 1/4');
+    const { steps } = activeSequence(rig.store.getState());
+    expect(steps.filter((step) => appended.includes(step.id)).map(withoutId)).toEqual(shownLast);
+    expect(rig.recorder.takeSoFar(1000)).toEqual([]);
+  });
+
+  it('lets a clicked step be heard while stopped, and not while playing or recording', () => {
+    const rig = createRig('C4 1/4; E4 1/2 sus; G4 1/4 rest');
+    const [c4, e4, rest] = activeSequence(rig.store.getState()).steps.map((step) => step.id);
+    if (c4 === undefined || e4 === undefined || rest === undefined) {
+      throw new Error('the rig has three steps');
+    }
+    const secondsPerHalfNote = 1;
+
+    expect(rig.session.previewStep(e4)).toBe(true);
+    expect(rig.sink.events).toEqual([
+      { type: 'on', pitches: [64], audioTime: 0 },
+      { type: 'off', pitches: [64], audioTime: secondsPerHalfNote },
+    ]);
+    expect(rig.session.previewStep(rest)).toBe(false);
+    expect(rig.heard).toEqual([]);
+    expect(rig.store.getState().selectedStepId).toBeNull();
+
+    rig.session.play();
+    rig.sink.clear();
+    expect(rig.session.previewStep(c4)).toBe(false);
+    rig.session.stop();
+
+    rig.session.record();
+    rig.sink.clear();
+    expect(rig.session.previewStep(c4)).toBe(false);
+    expect(rig.sink.events).toEqual([]);
+    rig.session.stop();
+  });
+
+  it('cuts a preview that still rings when a take or playback starts, and on stop', () => {
+    const rig = createRig('C4 1/1');
+    const stepId = activeSequence(rig.store.getState()).steps[0]?.id ?? 'missing';
+    const lastCall = (): string | undefined => rig.sink.events.at(-1)?.type;
+
+    rig.session.previewStep(stepId);
+    rig.session.stop();
+    expect(lastCall()).toBe('allOff');
+
+    rig.session.previewStep(stepId);
+    rig.session.record();
+    expect(lastCall()).toBe('allOff');
+    rig.session.stop();
+
+    rig.session.previewStep(stepId);
+    rig.session.play();
+    expect(rig.sink.events.slice(-3).map((event) => event.type)).toEqual(['on', 'off', 'allOff']);
+    rig.session.stop();
   });
 
   it('does not let a note played while playing back slip into the sequence', () => {

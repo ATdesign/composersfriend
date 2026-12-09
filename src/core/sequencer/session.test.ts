@@ -56,6 +56,10 @@ function createFakePlayer(): FakePlayer {
       toggle() {
         fake.calls.push('toggle');
       },
+      previewStep(stepId) {
+        fake.calls.push(`preview(${stepId})`);
+        return state.status === 'stopped';
+      },
       dispose() {
         fake.calls.push('dispose');
       },
@@ -71,13 +75,15 @@ function createFakePlayer(): FakePlayer {
 }
 
 interface FakeRecorder {
-  readonly recorder: Recorder;
+  readonly recorder: Recorder<unknown>;
   /** When false, start() fails the way it does for a kind without pitch input. */
   canRecord: boolean;
   /** Every call the session made, in order, with the time given to stop. */
   readonly calls: string[];
-  /** Captures one more note, as an accepted noteOn does. */
+  /** Captures one more note and holds it, as an accepted noteOn does. */
   captureNote(): void;
+  /** Lets one held key go, as a noteOff for it does. */
+  releaseNote(): void;
   /** The step ids stop() reports as appended by the take. */
   appendedStepIds: readonly StepId[];
   listenerCount(): number;
@@ -107,7 +113,7 @@ function createFakeRecorder(): FakeRecorder {
         if (state.status === 'recording' || !fake.canRecord) {
           return false;
         }
-        setState({ status: 'recording', capturedNotes: 0 });
+        setState({ status: 'recording', capturedNotes: 0, heldNotes: 0 });
         return true;
       },
       noteOn() {
@@ -123,13 +129,23 @@ function createFakeRecorder(): FakeRecorder {
         fake.calls.push('cancel');
         endTake();
       },
+      takeSoFar: () => [],
     },
     canRecord: true,
     appendedStepIds: [],
     calls: [],
     captureNote() {
       if (state.status === 'recording') {
-        setState({ status: 'recording', capturedNotes: state.capturedNotes + 1 });
+        setState({
+          status: 'recording',
+          capturedNotes: state.capturedNotes + 1,
+          heldNotes: state.heldNotes + 1,
+        });
+      }
+    },
+    releaseNote() {
+      if (state.status === 'recording' && state.heldNotes > 0) {
+        setState({ ...state, heldNotes: state.heldNotes - 1 });
       }
     },
     listenerCount: () => stateChanged.listenerCount,
@@ -197,11 +213,12 @@ describe('createSession', () => {
     it('is refused while recording, without asking the player', () => {
       const { session, player } = createSetup();
       session.record();
+      player.calls.length = 0;
 
       expect(session.play()).toBe(false);
 
       expect(player.calls).toEqual([]);
-      expect(session.getState()).toEqual({ status: 'recording', capturedNotes: 0 });
+      expect(session.getState()).toEqual({ status: 'recording', capturedNotes: 0, heldNotes: 0 });
     });
 
     it('returns what the player returns while already playing', () => {
@@ -219,8 +236,16 @@ describe('createSession', () => {
       expect(session.record()).toBe(true);
 
       expect(recorder.calls).toEqual(['start']);
-      expect(session.getState()).toEqual({ status: 'recording', capturedNotes: 0 });
-      expect(heard).toEqual([{ status: 'recording', capturedNotes: 0 }]);
+      expect(session.getState()).toEqual({ status: 'recording', capturedNotes: 0, heldNotes: 0 });
+      expect(heard).toEqual([{ status: 'recording', capturedNotes: 0, heldNotes: 0 }]);
+    });
+
+    it('has the stopped player cut a preview, so that none rings into the take', () => {
+      const { session, player } = createSetup();
+
+      session.record();
+
+      expect(player.calls).toEqual(['stop']);
     });
 
     it('returns false and stays stopped when the recorder cannot start', () => {
@@ -250,7 +275,7 @@ describe('createSession', () => {
 
       expect(session.record()).toBe(false);
 
-      expect(session.getState()).toEqual({ status: 'recording', capturedNotes: 1 });
+      expect(session.getState()).toEqual({ status: 'recording', capturedNotes: 1, heldNotes: 1 });
     });
   });
 
@@ -269,6 +294,7 @@ describe('createSession', () => {
     it('ends the take at the given time and leaves the player alone', () => {
       const { session, player, recorder } = createSetup();
       session.record();
+      player.calls.length = 0;
 
       session.stop(1_500);
 
@@ -286,12 +312,12 @@ describe('createSession', () => {
       expect(recorder.calls).toEqual(['start', 'stop()']);
     });
 
-    it('does nothing while stopped', () => {
+    it('only has the player cut a preview while stopped', () => {
       const { session, player, recorder, heard } = createSetup();
 
       session.stop(1_000);
 
-      expect(player.calls).toEqual([]);
+      expect(player.calls).toEqual(['stop']);
       expect(recorder.calls).toEqual([]);
       expect(heard).toEqual([]);
     });
@@ -333,11 +359,47 @@ describe('createSession', () => {
         wasRecording = state.status === 'recording';
       });
       session.record();
+      player.calls.length = 0;
 
       session.stop(1_000);
 
       expect(player.calls).toEqual(['play']);
       expect(session.getState().status).toBe('playing');
+    });
+  });
+
+  describe('previewStep', () => {
+    it('has the player sound the step while stopped', () => {
+      const { session, player, heard } = createSetup();
+
+      expect(session.previewStep('s3')).toBe(true);
+
+      expect(player.calls).toEqual(['preview(s3)']);
+      expect(heard).toEqual([]);
+    });
+
+    it('returns false when the player sounds nothing, as it does while playing', () => {
+      const { session } = createSetup();
+      session.play();
+
+      expect(session.previewStep('s3')).toBe(false);
+    });
+
+    it('is refused while recording, without asking the player', () => {
+      const { session, player } = createSetup();
+      session.record();
+      player.calls.length = 0;
+
+      expect(session.previewStep('s3')).toBe(false);
+
+      expect(player.calls).toEqual([]);
+    });
+
+    it('works without a recorder', () => {
+      const player = createFakePlayer();
+      const session = createSession(player.player, null);
+
+      expect(session.previewStep('s3')).toBe(true);
     });
   });
 
@@ -356,6 +418,7 @@ describe('createSession', () => {
     it('does nothing while recording', () => {
       const { session, player } = createSetup();
       session.record();
+      player.calls.length = 0;
 
       session.togglePlay();
 
@@ -426,10 +489,21 @@ describe('createSession', () => {
       recorder.captureNote();
 
       expect(heard).toEqual([
-        { status: 'recording', capturedNotes: 0 },
-        { status: 'recording', capturedNotes: 1 },
-        { status: 'recording', capturedNotes: 2 },
+        { status: 'recording', capturedNotes: 0, heldNotes: 0 },
+        { status: 'recording', capturedNotes: 1, heldNotes: 1 },
+        { status: 'recording', capturedNotes: 2, heldNotes: 2 },
       ]);
+    });
+
+    it('hear a key come up, so that a view of the take knows a note has its length', () => {
+      const { session, recorder, heard } = createSetup();
+      session.record();
+      recorder.captureNote();
+
+      recorder.releaseNote();
+
+      expect(heard.at(-1)).toEqual({ status: 'recording', capturedNotes: 1, heldNotes: 0 });
+      expect(heard).toHaveLength(3);
     });
 
     it('hear playback that ends by itself', () => {
@@ -476,7 +550,7 @@ describe('createSession', () => {
 
       player.player.play();
 
-      expect(session.getState()).toEqual({ status: 'recording', capturedNotes: 1 });
+      expect(session.getState()).toEqual({ status: 'recording', capturedNotes: 1, heldNotes: 1 });
     });
 
     it('stops both', () => {
@@ -536,12 +610,13 @@ describe('createSession', () => {
       expect(recorder.calls).toEqual([]);
     });
 
-    it('refuses to play or record afterwards', () => {
+    it('refuses to play, record or preview afterwards', () => {
       const { session, player, recorder } = createSetup();
       session.dispose();
 
       expect(session.play()).toBe(false);
       expect(session.record()).toBe(false);
+      expect(session.previewStep('s3')).toBe(false);
 
       expect(player.calls).toEqual([]);
       expect(recorder.calls).toEqual([]);

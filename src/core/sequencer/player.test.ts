@@ -234,6 +234,8 @@ function off(pitches: readonly MidiNote[], audioTime: number): SinkEvent {
   return { type: 'off', pitches, audioTime };
 }
 
+const ALL_OFF: SinkEvent = { type: 'allOff', pitches: [], audioTime: null };
+
 /** Runs an action and returns the sink calls it caused. */
 function heardDuring(sink: RecordingSink, action: () => void): readonly SinkEvent[] {
   const before = sink.events.length;
@@ -702,6 +704,206 @@ describe('stop', () => {
     expect(transport.position()).toBe(A_MOMENT);
     expect(heard).toEqual([on(C_MAJOR, 0.375)]);
     expect(player.getState()).toEqual(playingAt('a', 0));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Previewing a step while stopped
+// ---------------------------------------------------------------------------
+
+describe('previewStep', () => {
+  // At the rig's 240 bpm a quarter lasts a quarter of a second and a half lasts half a second.
+  const steps = [
+    chord('a', 'C', QUARTER),
+    chord('b', 'F', HALF),
+    chord('tied', 'F', QUARTER, { tie: true }),
+    chord('rest', 'G', QUARTER, { rest: true }),
+    chord('high', 'top', QUARTER),
+  ];
+
+  it('sounds the step once: its pitches now, and their release after its own length', () => {
+    const { player, sink, transport, store, announced } = createRig(steps);
+
+    expect(player.previewStep('b')).toBe(true);
+
+    expect(sink.events).toEqual([on(F_MAJOR, 0), off(F_MAJOR, 0.5)]);
+    expect(transport.running).toBe(false);
+    expect(transport.scheduledPositions).toEqual([]);
+    expect(player.getState()).toEqual({ status: 'stopped' });
+    expect(announced).toEqual([]);
+    expect(store.dispatched).toEqual([]);
+  });
+
+  it('times the release at the tempo of the store', () => {
+    const { player, sink } = createRig(steps, { tempoBpm: 120 });
+
+    player.previewStep('a');
+
+    expect(sink.events).toEqual([on(C_MAJOR, 0), off(C_MAJOR, 0.5)]);
+  });
+
+  it('starts at the audio time it is asked at', () => {
+    const { player, sink, transport } = createRig(steps);
+    transport.letTimePass(3);
+
+    player.previewStep('a');
+
+    expect(sink.events).toEqual([on(C_MAJOR, 3), off(C_MAJOR, 3.25)]);
+  });
+
+  it('sounds a tied step by itself, for its own length', () => {
+    const { player, sink } = createRig(steps);
+
+    expect(player.previewStep('tied')).toBe(true);
+
+    expect(sink.events).toEqual([on(F_MAJOR, 0), off(F_MAJOR, 0.25)]);
+  });
+
+  it('sounds the step as the sinks hear it in playback: transposed', () => {
+    const { player, sink } = createRig(steps, { transposeSemitones: -9 });
+
+    player.previewStep('a');
+
+    const sounded = C_MAJOR.map((pitch) => pitch - 9);
+    expect(sink.events).toEqual([on(sounded, 0), off(sounded, 0.25)]);
+  });
+
+  it('leaves out pitches the transposition takes out of range, and sounds nothing when none is left', () => {
+    const upAFifth = createRig(steps, { transposeSemitones: 7 });
+    expect(upAFifth.player.previewStep('high')).toBe(true);
+    expect(upAFifth.sink.events).toEqual([on([127], 0), off([127], 0.25)]);
+
+    const upAnOctave = createRig(steps, { transposeSemitones: 12 });
+    expect(upAnOctave.player.previewStep('high')).toBe(false);
+    expect(upAnOctave.sink.events).toEqual([]);
+  });
+
+  it('cuts a preview that still rings before it sounds the next one', () => {
+    const { player, sink, transport } = createRig(steps);
+    player.previewStep('b');
+    transport.letTimePass(0.2);
+
+    const heard = heardDuring(sink, () => player.previewStep('a'));
+
+    expect(heard).toEqual([ALL_OFF, on(C_MAJOR, 0.2), off(C_MAJOR, 0.45)]);
+  });
+
+  it('leaves the sinks alone when the preview before it has ended', () => {
+    const { player, sink, transport } = createRig(steps);
+    player.previewStep('a');
+    transport.letTimePass(0.25);
+
+    const heard = heardDuring(sink, () => player.previewStep('b'));
+
+    expect(heard).toEqual([on(F_MAJOR, 0.25), off(F_MAJOR, 0.75)]);
+  });
+
+  it('sounds nothing for a rest, but ends the preview before it', () => {
+    const { player, sink } = createRig(steps);
+    expect(heardDuring(sink, () => player.previewStep('rest'))).toEqual([]);
+    player.previewStep('b');
+
+    let sounded = true;
+    const heard = heardDuring(sink, () => {
+      sounded = player.previewStep('rest');
+    });
+
+    expect(sounded).toBe(false);
+    expect(heard).toEqual([ALL_OFF]);
+  });
+
+  it('does nothing for a step the active sequence does not hold', () => {
+    const { player, sink } = createRig(steps, {
+      otherSequences: [sequenceOf('q2', [chord('elsewhere', 'G', QUARTER)])],
+    });
+    player.previewStep('b');
+
+    const heard = heardDuring(sink, () => {
+      expect(player.previewStep('nope')).toBe(false);
+      expect(player.previewStep('elsewhere')).toBe(false);
+    });
+
+    // Not even the preview that rings is cut: nothing was asked for that exists.
+    expect(heard).toEqual([]);
+  });
+
+  it('is refused while playing', () => {
+    const { player, sink, transport } = createRig(steps);
+    player.play();
+    transport.advance(A_MOMENT);
+
+    const heard = heardDuring(sink, () => {
+      expect(player.previewStep('b')).toBe(false);
+    });
+
+    expect(heard).toEqual([]);
+  });
+
+  it('is cut when playback starts, so that its queued release cannot end a note of the loop', () => {
+    const { player, sink, transport } = createRig(steps);
+    // The loop starts with the very chord that is previewed.
+    player.previewStep('a');
+
+    const heard = heardDuring(sink, () => {
+      player.play();
+      transport.advance(A_MOMENT);
+    });
+
+    expect(heard).toEqual([ALL_OFF, on(C_MAJOR, 0)]);
+    expect(sink.sounding()).toEqual(C_MAJOR);
+  });
+
+  it('is not cut by playback when it has already ended', () => {
+    const { player, sink, transport } = createRig(steps);
+    player.previewStep('a');
+    transport.letTimePass(1);
+
+    const heard = heardDuring(sink, () => {
+      player.play();
+      transport.advance(A_MOMENT);
+    });
+
+    expect(heard).toEqual([on(C_MAJOR, 1)]);
+  });
+
+  it('is cut by stop while stopped, without a word to the subscribers', () => {
+    const { player, sink, announced } = createRig(steps);
+    player.previewStep('b');
+
+    expect(heardDuring(sink, () => player.stop())).toEqual([ALL_OFF]);
+    // There is nothing left to cut.
+    expect(heardDuring(sink, () => player.stop())).toEqual([]);
+    expect(announced).toEqual([]);
+  });
+
+  it('is cut by dispose, and refused afterwards', () => {
+    const { player, sink } = createRig(steps);
+    player.previewStep('b');
+
+    expect(heardDuring(sink, () => player.dispose())).toEqual([ALL_OFF]);
+    expect(heardDuring(sink, () => expect(player.previewStep('a')).toBe(false))).toEqual([]);
+  });
+
+  it('still tells the other sinks when one throws, and leaves a preview that stop can cut', () => {
+    const store = createHandDrivenStore(stateOf([sequenceOf('q1', steps)]));
+    const working = createRecordingSink();
+    const failing: NoteSink = {
+      noteOn: () => {
+        throw new Error('the sink failed');
+      },
+      noteOff: () => {},
+      allNotesOff: () => {},
+    };
+    const player = createPlayer({
+      store,
+      transport: createFakeTransport(),
+      sinks: [failing, working],
+    });
+
+    expect(() => player.previewStep('b')).toThrow('the sink failed');
+
+    expect(working.events).toEqual([on(F_MAJOR, 0), off(F_MAJOR, 0.5)]);
+    expect(heardDuring(working, () => player.stop())).toEqual([ALL_OFF]);
   });
 });
 
@@ -1842,6 +2044,121 @@ describe('the player, through any run of edits and playback', () => {
           expect(heardAfterStop).toEqual([]);
           expect(rig.player.getState()).toEqual({ status: 'stopped' });
           expect(rig.transport.scheduledPositions).toEqual([]);
+        },
+      ),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Properties of previews
+// ---------------------------------------------------------------------------
+
+type PreviewAction =
+  | { readonly type: 'preview'; readonly pick: number }
+  | { readonly type: 'wait'; readonly sixteenths: number }
+  | { readonly type: 'play' }
+  | { readonly type: 'stop' };
+
+const previewActionArbitrary: fc.Arbitrary<PreviewAction> = fc.oneof(
+  { weight: 5, arbitrary: fc.nat().map((pick): PreviewAction => ({ type: 'preview', pick })) },
+  {
+    weight: 4,
+    arbitrary: fc
+      .integer({ min: 1, max: 12 })
+      .map((sixteenths): PreviewAction => ({ type: 'wait', sixteenths })),
+  },
+  { weight: 2, arbitrary: fc.constant<PreviewAction>({ type: 'play' }) },
+  { weight: 2, arbitrary: fc.constant<PreviewAction>({ type: 'stop' }) },
+);
+
+/** True when no call is timed earlier than one before it, counted afresh after every allNotesOff. */
+function isInTimeOrder(events: readonly SinkEvent[]): boolean {
+  let latest = Number.NEGATIVE_INFINITY;
+  for (const event of events) {
+    if (event.type === 'allOff') {
+      latest = Number.NEGATIVE_INFINITY;
+    } else if (event.audioTime < latest) {
+      return false;
+    } else {
+      latest = event.audioTime;
+    }
+  }
+  return true;
+}
+
+describe('previews, through any run of previews, waiting and playback', () => {
+  /** Lets a sixteenth-note's worth of time pass per unit: by playing on, or on the clock of a stopped transport. */
+  function wait(rig: Rig, sixteenths: number): void {
+    if (rig.transport.running) {
+      rig.transport.advance(sixteenths / 16);
+    } else {
+      rig.transport.letTimePass(sixteenths / 16);
+    }
+  }
+
+  function performPreviewAction(rig: Rig, action: PreviewAction, transposeSemitones: number): void {
+    switch (action.type) {
+      case 'preview': {
+        const { steps } = activeSequenceOf(rig.store);
+        const step = steps[action.pick % steps.length];
+        const isStopped = rig.player.getState().status === 'stopped';
+        const audible =
+          step !== undefined &&
+          !step.rest &&
+          transposed(CHORD_PITCHES[step.payload.name], transposeSemitones).length > 0;
+        expect(rig.player.previewStep(step?.id ?? 'nope')).toBe(isStopped && audible);
+        break;
+      }
+      case 'wait':
+        wait(rig, action.sixteenths);
+        break;
+      case 'play':
+        rig.player.play();
+        break;
+      case 'stop':
+        rig.player.stop();
+        break;
+    }
+  }
+
+  it('sound exactly when stopped, and never hand a sink a call timed before an earlier one', () => {
+    fc.assert(
+      fc.property(
+        someStepsArbitrary,
+        fc.constantFrom(0, -9, 5),
+        fc.array(previewActionArbitrary, { maxLength: 30 }),
+        (steps, transposeSemitones, actions) => {
+          const rig = createRig(steps, { transposeSemitones });
+          for (const action of actions) {
+            performPreviewAction(rig, action, transposeSemitones);
+            expect(isInTimeOrder(rig.sink.events)).toBe(true);
+          }
+        },
+      ),
+    );
+  });
+
+  it('leave nothing that stop does not silence', () => {
+    fc.assert(
+      fc.property(
+        someStepsArbitrary,
+        fc.array(previewActionArbitrary, { maxLength: 30 }),
+        (steps, actions) => {
+          const rig = createRig(steps);
+          for (const action of actions) {
+            performPreviewAction(rig, action, 0);
+          }
+
+          rig.player.stop();
+          const lastAllOff = rig.sink.events.findLastIndex((event) => event.type === 'allOff');
+          const callsAfterLastAllOff = rig.sink.events.slice(lastAllOff + 1);
+
+          // Whatever was told to the sinks after they were last silenced lies in the past by now.
+          const isOver = (event: SinkEvent): boolean =>
+            event.audioTime !== null && event.audioTime <= rig.transport.now();
+          expect(callsAfterLastAllOff.every(isOver)).toBe(true);
+          expect(rig.sink.sounding()).toEqual([]);
         },
       ),
     );
