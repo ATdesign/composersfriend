@@ -67,6 +67,18 @@ export const themeStyles: CSSResult = css`
     cursor: pointer;
   }
 
+  /*
+   * A browser puts a ring of its own around a drawn shape that has the focus,
+   * also after a click, and measures it in the units of the drawing: where a
+   * drawing is shown large, the ring is fat and covers what lies beside it.
+   * So that ring is taken away, and the focus is shown only where it was
+   * reached with the keyboard.
+   */
+  [role='button']:focus,
+  [role='slider']:focus {
+    outline: none;
+  }
+
   [role='button']:focus-visible,
   [role='slider']:focus-visible {
     outline: 2px solid var(--_accent);

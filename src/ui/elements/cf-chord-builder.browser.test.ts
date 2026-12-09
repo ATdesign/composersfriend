@@ -244,6 +244,23 @@ describe('<cf-chord-builder>', () => {
     expect(inside(builder, '.add').classList.contains('idle')).toBe(true);
   });
 
+  it('rings a button that was reached with the keyboard, and none that was clicked', async () => {
+    await mount('<cf-chord-builder></cf-chord-builder>');
+    const builder = the('cf-chord-builder');
+    const clicked = rootButton(builder, 7);
+
+    await userEvent.click(clicked);
+    await settled();
+    expect(builder.shadowRoot?.activeElement).toBe(clicked);
+    expect(getComputedStyle(clicked).outlineStyle).toBe('none');
+
+    await userEvent.tab();
+    await settled();
+    const reached = builder.shadowRoot?.activeElement as Element;
+    expect(reached).not.toBe(clicked);
+    expect(getComputedStyle(reached).outlineStyle).toBe('solid');
+  });
+
   it('can be worked from the keyboard, and other keys do nothing', async () => {
     await mount('<cf-chord-builder></cf-chord-builder>');
     const builder = the<CfChordBuilder>('cf-chord-builder');

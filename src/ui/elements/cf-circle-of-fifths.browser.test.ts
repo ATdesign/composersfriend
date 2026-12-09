@@ -124,6 +124,62 @@ describe('<cf-circle-of-fifths>', () => {
     expect(allInside(circle, '.key.chosen').map((key) => key.dataset.key)).toEqual(['D major']);
   });
 
+  it('gets no ring from the browser around a key that is clicked', async () => {
+    await mount('<cf-circle-of-fifths style="width: 596px"></cf-circle-of-fifths>');
+    const circle = the('cf-circle-of-fifths');
+    const key = keyButton(circle, 'Ab major');
+
+    await userEvent.click(key);
+    await settled();
+
+    // The click chose the key and left the focus on it, as a click does.
+    expect(key.classList.contains('chosen')).toBe(true);
+    expect(circle.shadowRoot?.activeElement).toBe(key);
+    // A browser would ring it in the units of the drawing, five pixels to one here, over the keys beside it.
+    expect(getComputedStyle(key).outlineStyle).toBe('none');
+    expect(getComputedStyle(key.querySelector('.focus-ring') as Element).opacity).toBe('0');
+    expect(getComputedStyle(key.querySelector('.chosen-ring') as Element).opacity).toBe('1');
+  });
+
+  it('shows the keyboard focus as a dashed ring of its own, on the key that has it and on no other', async () => {
+    await mount('<cf-circle-of-fifths style="width: 596px"></cf-circle-of-fifths>');
+    const circle = the('cf-circle-of-fifths');
+
+    await userEvent.tab();
+    await settled();
+
+    const focused = circle.shadowRoot?.activeElement as SVGElement;
+    expect(focused.classList.contains('key')).toBe(true);
+    expect(focused.matches(':focus-visible')).toBe(true);
+    // No outline: it would be as heavy as the browser's ring.
+    expect(getComputedStyle(focused).outlineStyle).toBe('none');
+    const shown = allInside(circle, '.focus-ring').filter(
+      (ring) => getComputedStyle(ring).opacity === '1',
+    );
+    expect(shown).toEqual([focused.querySelector('.focus-ring')]);
+    // The ring lies where the ring of a chosen key lies, and is no wider than the gap to the next key.
+    const ring = shown[0]?.getBoundingClientRect();
+    const marker = focused.querySelector('.chosen-ring')?.getBoundingClientRect();
+    expect(ring?.width).toBeLessThan((marker?.width ?? 0) + 4);
+    // The focus chooses nothing.
+    expect(allInside(circle, '.key.chosen')).toHaveLength(0);
+  });
+
+  it('shows the keyboard focus on the pentatonic switch in the same way', async () => {
+    await mount('<cf-circle-of-fifths></cf-circle-of-fifths>');
+    const circle = the('cf-circle-of-fifths');
+    const button = inside(circle, '.pentatonic');
+
+    // Into the circle with the keyboard, and on to the switch: the focus stays one of the keyboard.
+    await userEvent.tab();
+    (button as SVGElement).focus();
+    await settled();
+
+    expect(circle.shadowRoot?.activeElement).toBe(button);
+    expect(getComputedStyle(button).outlineStyle).toBe('none');
+    expect(getComputedStyle(button.querySelector('.focus-ring') as Element).opacity).toBe('1');
+  });
+
   it('switches to the pentatonic scale and back with the button in the middle', async () => {
     await mount('<cf-circle-of-fifths></cf-circle-of-fifths>');
     const circle = the<CfCircleOfFifths>('cf-circle-of-fifths');

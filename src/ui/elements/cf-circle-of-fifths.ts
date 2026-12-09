@@ -67,6 +67,14 @@ function glyph(placed: PlacedGlyph, name: string): TemplateResult {
   return svg`<path class=${name} d=${placed.glyph.d} transform="matrix(${a} ${b} ${c} ${d} ${e + placed.x} ${f + placed.y})" />`;
 }
 
+/** How many dashes the ring of the keyboard focus has, whatever its size. */
+const FOCUS_RING_DASHES = 8;
+
+/** The ring that shows the keyboard focus. Its length is counted in dashes and gaps, so they always come out even. */
+function focusRing(centre: { x: number; y: number }, radius: number): TemplateResult {
+  return svg`<circle class="focus-ring" cx=${centre.x} cy=${centre.y} r=${radius} pathLength=${2 * FOCUS_RING_DASHES} />`;
+}
+
 export class CfCircleOfFifths extends BusElement {
   static override properties: PropertyDeclarations = {
     ...BusElement.properties,
@@ -114,6 +122,25 @@ export class CfCircleOfFifths extends BusElement {
         opacity: 0;
       }
       .chosen .chosen-ring {
+        opacity: 1;
+      }
+      /*
+       * The keyboard focus is a dashed ring where the ring of the chosen key
+       * lies. An outline would be measured in the units of this drawing,
+       * which is shown several times their size, and would bury the keys
+       * beside it.
+       */
+      [role='button']:focus-visible {
+        outline: none;
+      }
+      .focus-ring {
+        fill: none;
+        stroke: var(--_accent);
+        stroke-width: 1.1px;
+        stroke-dasharray: 1 1;
+        opacity: 0;
+      }
+      :focus-visible > .focus-ring {
         opacity: 1;
       }
       .count {
@@ -214,6 +241,7 @@ export class CfCircleOfFifths extends BusElement {
           @keydown=${onPress(choose)}
         >
           <circle class="chosen-ring" cx=${at.x} cy=${at.y} r=${KEY_MARKER_RADIUS} />
+          ${focusRing(at, KEY_MARKER_RADIUS)}
           <text x=${at.x} y=${at.y}>${noteText(key.tonic)}</text>
         </g>`;
     });
@@ -247,6 +275,7 @@ export class CfCircleOfFifths extends BusElement {
       >
         <circle class="hole" cx=${centre.x} cy=${centre.y} r=${PENTATONIC_MARKER_RADIUS} />
         <circle class="chosen-ring" cx=${centre.x} cy=${centre.y} r=${PENTATONIC_MARKER_RADIUS} />
+        ${focusRing(centre, PENTATONIC_MARKER_RADIUS)}
         <text x=${centre.x} y=${centre.y}>P-t</text>
       </g>`;
   }
