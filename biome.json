@@ -1,0 +1,35 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["src/**", "tests/**", "*.json", "*.ts", "!tests/legacy/__golden__"]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100, "lineEnding": "lf" },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "linter": { "rules": { "preset": "recommended" } },
+  "overrides": [
+    {
+      "includes": ["src/core/**", "!src/core/**/*.test.ts", "!src/core/testing/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "core is headless: no DOM",
+                  "document": "core is headless: no DOM",
+                  "navigator": "core is headless: no DOM",
+                  "setTimeout": "core is headless: schedule through TransportPort",
+                  "setInterval": "core is headless: schedule through TransportPort",
+                  "performance": "core is headless: take time from a port",
+                  "console": "core is headless: return errors instead of logging"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,2 +1,6 @@
 * linguist-vendored
 *.js linguist-vendored=false
+
+# New TypeScript sources: always LF, and counted as project code
+*.ts text eol=lf linguist-vendored=false
+*.json text eol=lf
