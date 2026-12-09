@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Composer's Friend from one script tag</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 1.5rem auto;
+        max-width: 760px;
+        padding: 0 1rem;
+      }
+      cf-circle-of-fifths {
+        max-width: 500px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>One script tag</h1>
+    <p>
+      This page loads one file and has no script of its own. The three elements share a bus by
+      name: choose a key on the circle, and the fretboard and the keyboard show its scale.
+    </p>
+
+    <cf-circle-of-fifths bus="example"></cf-circle-of-fifths>
+    <cf-fretboard bus="example" tuning="E2A2D3G3B3E4"></cf-fretboard>
+    <cf-keyboard bus="example" range="C3-C5"></cf-keyboard>
+
+    <script src="../lib/composers-friend.iife.js"></script>
+  </body>
+</html>

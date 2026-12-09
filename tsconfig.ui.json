@@ -6,6 +6,6 @@
     "isolatedDeclarations": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.ui.tsbuildinfo"
   },
-  "include": ["src/ui/**/*.ts"],
-  "exclude": ["src/ui/**/*.test.ts", "src/ui/testing/**"]
+  "include": ["src/ui/**/*.ts", "src/app/**/*.ts", "src/index.ts"],
+  "exclude": ["src/ui/**/*.test.ts", "src/ui/testing/**", "src/app/**/*.test.ts"]
 }

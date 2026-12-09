@@ -2,6 +2,7 @@
   "name": "composers-friend",
   "version": "2.0.0-alpha.0",
   "private": true,
+  "license": "MIT",
   "description": "Music theory, instrument and sequencer library with a demo app for learning guitar and composing chord progressions.",
   "type": "module",
   "engines": {
@@ -9,6 +10,11 @@
   },
   "scripts": {
     "dev": "vite",
+    "build": "npm run build:site && npm run build:lib && npm run build:types && node scripts/assemble-site.mjs",
+    "build:site": "vite build",
+    "build:lib": "vite build --config vite.lib.config.ts && vite build --config vite.iife.config.ts",
+    "build:types": "tsc -p tsconfig.build.json",
+    "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",

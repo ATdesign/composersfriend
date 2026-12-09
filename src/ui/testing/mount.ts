@@ -14,12 +14,29 @@ export function freshBusName(): string {
   return `test-bus-${counter}`;
 }
 
-/** Waits until every element of the library under the given node has drawn itself. */
+/** Every element of the library under a node, also those inside the shadow roots of others. */
+function libraryElements(root: ParentNode): LitElement[] {
+  const found: LitElement[] = [];
+  for (const element of root.querySelectorAll<LitElement>('*')) {
+    if (element.tagName.toLowerCase().startsWith('cf-') && 'updateComplete' in element) {
+      found.push(element);
+    }
+    if (element.shadowRoot !== null) {
+      found.push(...libraryElements(element.shadowRoot));
+    }
+  }
+  return found;
+}
+
+/**
+ * Waits until every element of the library under the given node has drawn
+ * itself, and once more for what the first drawing set in motion: an element
+ * that draws another, or hands it something new.
+ */
 export async function settled(root: ParentNode = document): Promise<void> {
-  const elements = [...root.querySelectorAll<LitElement>('*')].filter(
-    (element) => element.tagName.toLowerCase().startsWith('cf-') && 'updateComplete' in element,
-  );
-  await Promise.all(elements.map((element) => element.updateComplete));
+  for (let round = 0; round < 3; round += 1) {
+    await Promise.all(libraryElements(root).map((element) => element.updateComplete));
+  }
 }
 
 /** Puts markup on the page, in a box of its own, and waits until its elements have drawn themselves. */

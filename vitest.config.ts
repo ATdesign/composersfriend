@@ -30,14 +30,14 @@ export default defineConfig({
         test: {
           name: 'ui',
           environment: 'node',
-          include: ['src/ui/**/*.test.ts'],
-          exclude: ['src/ui/**/*.browser.test.ts'],
+          include: ['src/ui/**/*.test.ts', 'src/app/**/*.test.ts'],
+          exclude: ['src/**/*.browser.test.ts'],
         },
       },
       {
         test: {
           name: 'ui-browser',
-          include: ['src/ui/**/*.browser.test.ts'],
+          include: ['src/ui/**/*.browser.test.ts', 'src/app/**/*.browser.test.ts'],
           browser: {
             enabled: true,
             headless: true,
@@ -57,13 +57,14 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      include: ['src/core/**/*.ts', 'src/audio/**/*.ts', 'src/ui/**/*.ts'],
+      include: ['src/core/**/*.ts', 'src/audio/**/*.ts', 'src/ui/**/*.ts', 'src/app/**/*.ts'],
       // The last three need a browser or Tone.js: they are checked on the audio check page.
       exclude: [
         'src/**/*.test.ts',
         'src/core/testing/**',
         'src/audio/testing/**',
         'src/ui/testing/**',
+        'src/app/main.ts',
         'src/audio/index.ts',
         'src/audio/browser.ts',
         'src/audio/tone/**',
@@ -72,6 +73,7 @@ export default defineConfig({
         'src/core/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
         'src/audio/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
         'src/ui/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
+        'src/app/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
       },
     },
   },

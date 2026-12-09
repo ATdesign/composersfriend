@@ -1,13 +1,28 @@
 import { defineConfig } from 'vite';
 
 /**
- * The development server. It serves the repository as it is: the pages under
- * dev/ load the TypeScript sources directly, and the piano samples come from
- * sounds/. The build of the site and of the library is set up in phase P6.
+ * The site: the application page with everything it loads.
+ *
+ * `npm run dev` serves the repository as it is, so the pages under dev/ and
+ * the old page under legacy/ work from the same server. `npm run build:site`
+ * writes the application to dist/; scripts/assemble-site.mjs then adds what
+ * the build does not know about (the old page, the old script, the samples).
+ *
+ * Addresses are relative, so the site works at the root of a domain and in a
+ * folder, as on GitHub Pages.
  */
 export default defineConfig({
+  base: './',
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+  },
   server: {
     port: 5173,
+    strictPort: true,
+  },
+  preview: {
+    port: 4173,
     strictPort: true,
   },
 });

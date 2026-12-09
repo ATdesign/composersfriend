@@ -6,7 +6,16 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**", "tests/**", "dev/**", "*.json", "*.ts", "!tests/legacy/__golden__"]
+    "includes": [
+      "src/**",
+      "tests/**",
+      "dev/**",
+      "scripts/**",
+      "examples/**",
+      "*.json",
+      "*.ts",
+      "!tests/legacy/__golden__"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
@@ -30,6 +39,7 @@
         "src/**",
         "tests/**",
         "!src/ui/**",
+        "!src/app/**",
         "!src/core/theory/tonal-adapter.ts",
         "!src/audio/tone/tone-adapter.ts"
       ],
@@ -51,7 +61,7 @@
       }
     },
     {
-      "includes": ["src/ui/**"],
+      "includes": ["src/ui/**", "src/app/**"],
       "linter": {
         "rules": {
           "style": {

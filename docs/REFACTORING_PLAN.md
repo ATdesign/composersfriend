@@ -47,15 +47,15 @@ Built on 2026-12-09, in the core:
 - **Recording view:** `takeSoFar` on the recorder, and a count of held keys in its state so that every press and release is announced.
 - **Part labels:** a part's name is optional and `sequenceLabel` gives what to show.
 
-Not built yet:
+Built on 2026-12-09, in P6:
 
-- **Repository:** a `LICENSE` file and the `license` field in `package.json`; removal of the ogg samples.
-- **Cut-over (P6):** the build copies `js/composer-tools.js` to the same address in the deployed site.
+- **Repository:** the `LICENSE` file and the `license` field in `package.json`; the ogg samples are removed.
+- **Cut-over:** the build copies `js/composer-tools.js`, and everything the old page loads, to the same addresses in the site it writes.
 
 ### Still open (owner's call)
 
-1. **The copyright line of the licence file.** MIT needs a year and the name of the copyright holder.
-2. **What else outside pages take from this site.** The old script needs D3, Tone.js and the other vendored libraries, and fetches the three SVG files. Whether outside pages load those from this site decides which of them must stay served after cut-over. To settle before P6.
+1. **The copyright line of the licence file.** `LICENSE` says "Copyright (c) 2017-2026 Aleksei Tepljakov", taken from the notice on the old page. To confirm or change.
+2. **What else outside pages take from this site.** The old script needs D3, Tone.js and the other vendored libraries, and fetches the three SVG files. P6 keeps all of them published at their addresses, so nothing breaks whatever the answer is. The answer is needed only when the old page is retired: it decides which of them may go with it.
 3. **The key signature in pentatonic mode.** The old staff shows one accidental fewer when the pentatonic scale is switched on (audit entry THY-04). The core gives the signature of the key whatever scale is shown, which is how notation works. The staff built in P5 does the same: A major keeps its three sharps in pentatonic mode. If the old display was wanted, the change is one function in `src/ui/geometry/circle-geometry.ts`. Still the owner's call.
 
 ## 3. Target architecture
@@ -80,12 +80,16 @@ src/
     geometry/    where everything of each drawing lies: pure code and tables
     elements/    the five elements
     testing/     helpers for the tests that run in a browser
-  app/           Composer's Friend, the demo application              (P6)
+  app/           Composer's Friend, the application: one element, <cf-app>
+  index.ts       everything in one entry, for the script-tag bundle
   sax/           Sax Player's Friend                                  (P7)
 tests/
   legacy/        the old script as an oracle; parity tests
   e2e/           browser checks of the built site                     (P6)
 dev/             pages for checking by ear and by measurement (`npm run dev`)
+examples/        pages that use the library as an outside page would
+legacy/          the first version of the page; js/, css/ and svg/ hold what it loads
+scripts/         the step of the build that copies the old files into the site
 ```
 
 Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `sax` import all three.
@@ -239,6 +243,37 @@ Compared with the old page side by side in a browser on 2026-12-09: the layout o
 
 Not built: the sequencer view (cards, timeline, drag to reorder), which is P6; the script-tag bundle, which needs the P6 build, so "works from a script tag" is shown with a module import for now; fret-range attributes and the like are not reflected back to HTML attributes.
 
+### 3.7 The sequencer view and the application
+
+Built in P6. Source: `src/ui/elements/cf-sequencer.ts`, `src/app/`. The application page is the root `index.html`.
+
+- **`<cf-sequencer>`** shows the active sequence of a store as a timeline and as cards, with the controls to play, set the tempo, and move the sequence in and out as text. It is given a store and a session and holds no copy of a step, of the selection or of the playhead. It works for any kind of step: a page adds fields for what its kind has (the octave of a chord) and its own way of writing names.
+- **Timeline.** One block per event, laid out in one pass from the compiled timeline, with a minimum width that keeps the shortest step visible. The playing block and the selected block are marked apart.
+- **Cards.** Name (click to select and hear), tie, length and other fields with buttons and typing, duplicate, delete. A typed value that is not valid gives way to the stored one.
+- **Reordering.** By dragging a card's handle, or with the arrow keys on it.
+- **Text in and out.** A dialog in the page, not a blocking prompt. Import shows what it could not read before anything is replaced.
+- **`<cf-app>`** is the page of the first version rebuilt from the library. It creates one bus, one store and one audio engine, hands them to the elements, and passes on what they announce: a chord from the map or the builder becomes a step; the selected step is shown in the builder, and the builder edits it; the space bar plays and stops.
+- **Tunings and options** are drawn from the state of the app and of the audio engine, so a control cannot show a value that is not in use.
+- **The audio library is loaded apart from the page**, as a second file, so the page appears before Tone.js has arrived.
+
+| Legacy behaviour | New behaviour |
+|---|---|
+| The player works only in the element with its fixed class, one per page | Any number of sequencers, anywhere |
+| Typing in the Length or Octave box is ignored and detaches the box from its buttons | A valid value is taken; any other gives way to the stored one |
+| The timeline can mark the wrong block after a drag | Blocks are laid out afresh from the sequence each time |
+| A very short step gets a block of no width | Every block has a visible width |
+| Import and Export are blocking prompts, which stall playback | A dialog inside the page |
+| Holding the space bar starts and stops on every repeat | One press, one toggle |
+| The player takes over the page's key handler and needs the Mousetrap library | The app listens for the space bar itself, and leaves it to fields and buttons |
+| After "Custom tuning" the menu and the fretboard can disagree | The menu shows the tuning in use; a custom one that cannot be read is turned down with the reason |
+| Options can show values the app is not using after the browser restores a page | Controls are redrawn from the state when a page is shown again |
+| Cards write sharps in flat keys | Cards write chords as the key writes them |
+| Exported text starts with a scale comment that import throws away | Import chooses the key the comment names |
+
+Checked in a browser on 2026-12-09 against the built site (`npm run build`, `npm run preview`): the application at `/` (choose a key, add chords from the map, play, stop, switch to the piano, retune), the old page at `/legacy/`, the old script at `/js/composer-tools.js`, and `examples/script-tag.html`, which uses three elements from the one-file bundle with no script of its own. No error in the console on any of them.
+
+Not built: parts and recording in the sequencer view, and a rest switch on the cards (P7, where the note sequencer needs them); saving the sequence between visits; an automated end-to-end test of the built site (the check above was run once, by script, in the browser pane).
+
 ## 4. The sequencer core
 
 Built first, on the owner's request, and verified on 2026-12-09 with the 1,240 tests of that day: typecheck and lint are clean, and every line of `src/core` is covered. Source: `src/core/sequencer/`; public surface: `src/core/index.ts`.
@@ -327,7 +362,7 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 | **P3 Instruments and bus** | Fretboard and keyboard models (pitch at string and fret, key layout, position range as fret indices), typed signals for picks, highlights and playhead | M | Models are tested without a DOM; a highlight set and a pick set fully describe what a view must draw. *Done on 2026-12-09: section 3.4.* |
 | **P4 Audio and MIDI** | A transport on the audio clock, synth and sampled-piano sinks through Tone.js 15 (the piano from the Salamander mp3 set, loaded on demand), Web MIDI output with opt-in start, a notice when the browser is slow, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load. *Done on 2026-12-09: section 3.5. MIDI has not been played on a real device.* |
 | **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings. *Done on 2026-12-09: section 3.6. "From a script tag" waits for the P6 bundle; the elements work alone from a module import.* |
-| **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8) |
+| **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8). *Built on 2026-12-09: section 3.7. The live site is not switched: every step of that needs the owner, and [CUT_OVER.md](CUT_OVER.md) lists them. The old libraries stay as long as the old page does.* |
 | **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code |
 
 P3 and P4 are independent of each other and can run in parallel after P2. P5 needs P1 and P3. P7 needs P6 only for the shared sequencer view.
@@ -347,15 +382,17 @@ P3 and P4 are independent of each other and can run in parallel after P2. P5 nee
 | Audio | Real sound: a page that taps what goes to the speakers and every call the sinks receive | `dev/audio-check.html` in a browser, by ear or by script |
 | Widgets | The geometry of each drawing, against numbers measured on the old drawings | Vitest, Node, no browser |
 | Widgets | Each element in a real browser: what it draws, what a click does, two instances side by side | Vitest browser mode, with Playwright driving an installed browser (Edge on Windows, Chrome elsewhere) |
-| App | End-to-end check of the built site, and of a plain page that loads only the script-tag bundle | Playwright |
+| Sequencer view and app | Each in a real browser; the app with an audio engine that makes no sound and a clock the test moves | Vitest browser mode |
+| Built site | The application, the old page, the old script and a page that loads only the script-tag bundle | Once, by script, in a browser (2026-12-09). Not automated |
 
-Coverage thresholds apply to `src/core`, `src/audio` and `src/ui` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
+Coverage thresholds apply to `src/core`, `src/audio`, `src/ui` and `src/app` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
 
 ## 8. Build and deployment
 
-- **Outputs:** ES modules with subpath entries (`core`, `ui`, `audio`, everything), type declarations, one stylesheet, and one IIFE file with Tone.js bundled so a single script tag works.
+- **Outputs** (`npm run build`, into `dist/`): the application; under `lib/` the library as ES modules (`core.js`, `ui.js`, `audio.js`, and `composers-friend.js` for everything), type declarations, and `composers-friend.iife.js`, one file with Tone.js inside for a single script tag. There is no stylesheet: every element carries its own styles. The type declarations are written but have not been tried from an outside TypeScript project.
+- **Sizes** (minified, and gzipped): the application page 132 KB (45 KB) plus the audio file 241 KB (62 KB), which is fetched apart; the script-tag bundle 399 KB (117 KB); the core with `tonal` 70 KB (21 KB).
 - **Today the live site is the repository root on `master`, served by GitHub Pages with no build.** Merging this branch before changing that would break the site, because the root `index.html` becomes a source file.
-- **Cut-over, in this order:**
+- **Cut-over, in this order** (the exact steps, with the workflow file for step 1, are in [CUT_OVER.md](CUT_OVER.md)):
   1. Add a Pages workflow on `master` that uploads the repository as it is.
   2. Switch the repository's Pages source to "GitHub Actions" (a repository setting only the owner can change) and confirm the site is unchanged.
   3. Merge `refactor-2026`; its workflow builds and deploys the new app. Rolling back is reverting the merge.
@@ -377,7 +414,9 @@ Coverage thresholds apply to `src/core`, `src/audio` and `src/ui` (95% statement
 | Playback while the tab is hidden is unverified | The ticks come from Tone's worker-based ticker, which is made for this. To be checked in P6 |
 | Loading the audio layer creates Tone's audio context at once, silent and stopped, and Chrome logs a warning for a context created before a click | Harmless. A page that minds loads the audio entry on the first click |
 | The MIDI time stamp allows for the browser's own delay but not for the sound card's, which the audio library does not report | A device may sound a few tens of milliseconds ahead of the speakers. If it matters, add a setting |
-| The size `tonal` adds to the bundle has not been measured (the 15 KB figure is an estimate) | Measure when the build exists (P6). One file imports `tonal`, so moving to its smaller sub-packages is a one-file change |
+| The size `tonal` adds to the bundle | Measured in P6: the core with `tonal` is 70 KB minified, 21 KB gzipped. One file imports `tonal`, so moving to its smaller sub-packages is a one-file change if that is ever too much |
+| The page asks Google Fonts for Fira Sans, as the old page does | Kept as it was. Without the font the text falls back to the system's sans-serif |
+| The deploy workflow has never run | It is written and the build it runs passes locally. The first run is step 2 of the cut-over |
 | Visual drift when SVG assets are redrawn by code | Screenshot comparison against the old drawings before the old files are deleted |
 | The two apps fork again | One repository and one library, both apps built from it, no copied files |
 

@@ -16,15 +16,19 @@ import { CfCircleOfFifths } from './elements/cf-circle-of-fifths.ts';
 import { CfFretboard } from './elements/cf-fretboard.ts';
 import { CfKeyboard } from './elements/cf-keyboard.ts';
 import { CfProgressionMap } from './elements/cf-progression-map.ts';
+import { CfSequencer } from './elements/cf-sequencer.ts';
 
 export { BusElement, onPress } from './bus-element.ts';
+export { CHORD_OCTAVE_FIELD } from './chord-fields.ts';
 export type { ChordAddDetail, ChordChangeDetail } from './elements/cf-chord-builder.ts';
 export type { KeyChangeDetail, PentatonicChangeDetail } from './elements/cf-circle-of-fifths.ts';
 export type { RangeDetail } from './elements/cf-fretboard.ts';
 export type { ChordPickDetail } from './elements/cf-progression-map.ts';
+export type { SequenceImportDetail, StepField } from './elements/cf-sequencer.ts';
 export type { PickDetail } from './elements/instrument-element.ts';
+export { noteText } from './note-text.ts';
 export { sharedBus } from './shared-bus.ts';
-export { CfChordBuilder, CfCircleOfFifths, CfFretboard, CfKeyboard, CfProgressionMap };
+export { CfChordBuilder, CfCircleOfFifths, CfFretboard, CfKeyboard, CfProgressionMap, CfSequencer };
 
 /** The tag of every element of the library. */
 const ELEMENTS: Readonly<Record<string, CustomElementConstructor>> = {
@@ -33,6 +37,7 @@ const ELEMENTS: Readonly<Record<string, CustomElementConstructor>> = {
   'cf-fretboard': CfFretboard,
   'cf-keyboard': CfKeyboard,
   'cf-progression-map': CfProgressionMap,
+  'cf-sequencer': CfSequencer,
 };
 
 /**
@@ -57,5 +62,6 @@ declare global {
     'cf-fretboard': CfFretboard;
     'cf-keyboard': CfKeyboard;
     'cf-progression-map': CfProgressionMap;
+    'cf-sequencer': CfSequencer;
   }
 }
