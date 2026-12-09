@@ -1,6 +1,6 @@
 # Switching the live site to version 2
 
-Written 2026-12-09, at the end of phase P6. Nothing in here has been done yet: every step needs the owner, because it pushes to GitHub or changes a repository setting.
+Written 2026-12-09, at the end of phase P6, and brought up to date on 2026-12-10. The commit of step 1 exists locally on `master`; nothing has been pushed. Every step needs the owner, because it pushes to GitHub or changes a repository setting.
 
 ## Where things stand
 
@@ -12,7 +12,7 @@ Written 2026-12-09, at the end of phase P6. Nothing in here has been done yet: e
 
 ### 1. Give `master` a workflow that publishes the repository as it is
 
-On `master`, add this file as `.github/workflows/pages.yml`, commit and push. It publishes exactly what the branch holds, so the site does not change.
+`master` has this file as `.github/workflows/pages.yml`, in a local commit named "Publish the site through a GitHub Actions workflow, as it is". Push `master`. The workflow publishes exactly what the branch holds, so the site does not change.
 
 ```yaml
 name: Deploy the site
@@ -56,7 +56,9 @@ Then run the workflow by hand (Actions, "Deploy the site", "Run workflow") and c
 
 ### 3. Merge version 2
 
-Merge `refactor-2026` into `master` and push. The merge replaces the workflow of step 1 with the one that builds; it publishes:
+Merge `refactor-2026` into `master` with `git merge --no-ff refactor-2026`, and push. `--no-ff` leaves one merge commit, which is what going back reverts.
+
+Both branches have a workflow file of the same name, which would stop the merge with a conflict. That is settled already: `refactor-2026` has the commit of step 1 merged in, with the workflow that builds kept, so this merge needs no decision. It replaces the workflow of step 1 with the one that builds, and publishes:
 
 | Address | What is there |
 |---|---|
@@ -79,7 +81,7 @@ Merge `refactor-2026` into `master` and push. The merge replaces the workflow of
 
 ## Going back
 
-Revert the merge commit on `master` and push. The workflow of step 1 comes back with the revert and publishes the old site again.
+Revert the merge commit on `master` (`git revert -m 1` with the commit) and push. The workflow of step 1 comes back with the revert and publishes the old site again.
 
 ## What is not decided
 
