@@ -589,6 +589,8 @@ The wound-string test is a strict 'less than 39' and D3 is exactly 39, so the D 
 
 ## Integration, audio and MIDI
 
+Status on 2026-12-09, after phase P4: the ten entries assigned to P4 are resolved, with the tests each entry asks for: INT-01, INT-02, INT-03, INT-04, INT-06, INT-10, INT-11, INT-12, INT-13 and INT-15. The tests are in `src/core/sequencer` (the look-ahead transport, and the player on it) and in `src/audio`. Four notes. For INT-01, overdue events are neither fired together nor skipped: after the page was held up the music carries on from where it was, late by the time lost, so no note is dropped and the rhythm stays as written. For INT-11, notes are tracked per port, not per source: a preview is only possible while stopped (decided on 2026-12-09), and a new preview, playback and Stop each drop the release that still waits, which gives both results the entry asks for. For INT-10, the MIDI time stamp allows for the browser's own processing delay but not for the sound card's, which the audio library does not report. INT-01 and INT-06 were also measured with real sound on `dev/audio-check.html`, and INT-02 was observed there; MIDI could not be tried with a device, because the browser used for the check refuses MIDI access, so INT-03, INT-10, INT-12 and INT-13 are proven against a stand-in for Web MIDI only.
+
 | Id | Severity | Reach | Defect | Fixed in | How |
 |---|---|---|---|---|---|
 | INT-01 | medium | App | Chords are not scheduled at their transport time, so playback timing jitters and chords pile up after the page has been blocked. | P4 | Design and test |

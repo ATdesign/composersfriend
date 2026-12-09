@@ -24,7 +24,7 @@ Taken with the owner on 2026-12-09 unless marked otherwise.
 | Ties | The seven rules in section 4.3. |
 | Naming | The signalling between widgets is called **bus signalling**. "Glue" refers only to the legacy `InstrumentGlue` objects. |
 | Dropped libraries | D3, d3-simple-slider, UIkit, jQuery, jQuery UI, Mousetrap and the unused vendored WEBMIDI.js. The new code uses none of them; copies the old script needs may stay on the site (see "Legacy script"). |
-| Audio | Tone.js 15 stays, behind two small interfaces (a transport and a note sink). |
+| Audio | Tone.js 15 stays, behind two small interfaces (a transport and a note sink). Changed in P4 (lead's choice, reversible behind the same interface): Tone supplies the audio clock, the ticker and the instruments, and the transport is the library's own. Section 3.5 gives the reasons. |
 | MIDI | The browser's Web MIDI API directly, behind an adapter. Access is requested only when the user turns MIDI on, with a timeout. |
 | Toolchain (lead's choice, reversible) | TypeScript 7.0, Vite 8, Vitest 5, fast-check 4, Biome 2, Playwright for end-to-end checks. One package with subpath exports, not a monorepo. |
 | Music theory | The `tonal` library, wrapped behind `core/theory` so nothing else imports it. It supplies enharmonic spelling, keys, modes and chord detection (about 15 KB gzipped). The 24 chord types and all tunings stay in-house data. |
@@ -68,26 +68,32 @@ src/
     time/        exact fractions, durations, ladders, tempo
     pitch/       MIDI notes, pitch classes, note names as written, chord table
     theory/      keys, scales, spelling, the chords of a key, tunings
-    sequencer/   steps, store, commands, compiler, player, text, recording
+    sequencer/   steps, store, commands, compiler, player, transports, text, recording
     instruments/ fretboard and keyboard models; fingering models      (P7)
     bus/         signals, highlights in layers, the pick set, the bus
     testing/     fake transport, recording sink, notes and keys by name
-  audio/         Tone.js transport and sinks, Web MIDI output         (P4)
+  audio/         sound and MIDI for the core: sinks, instruments, the engine
+    midi/        Web MIDI: the list of outputs, the sink, the messages
+    tone/        the one file that talks to Tone.js
+    testing/     stand-ins for voices, MIDI ports, the clock and timers
   ui/            Lit custom elements, SVG drawn by code               (P5)
   app/           Composer's Friend, the demo application              (P6)
   sax/           Sax Player's Friend                                  (P7)
 tests/
   legacy/        the old script as an oracle; parity tests
   e2e/           browser checks of the built site                     (P6)
+dev/             pages for checking by ear and by measurement (`npm run dev`)
 ```
 
 Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `sax` import all three.
 
-Three mechanisms enforce this, so it cannot erode quietly:
+Five mechanisms enforce this, so it cannot erode quietly:
 
 - `core` is compiled without the DOM type library, so `document`, `window`, `setTimeout` and `console` are compile errors there.
 - A lint rule bans the same globals in `core`.
 - A lint rule allows `tonal` to be imported by one file only, `src/core/theory/tonal-adapter.ts`.
+- A lint rule allows `tone` to be imported by one file only, `src/audio/tone/tone-adapter.ts`.
+- In `audio`, a lint rule allows the browser's globals in `browser.ts` and the Tone adapter only. Everything else takes what it needs as a port, and is tested without a browser.
 
 ### 3.2 Open ends
 
@@ -99,7 +105,8 @@ Each row is a seam that exists so a feature can be added without touching the re
 | An instrument (ukulele, sax fingering chart) | A model (pitch to position) and a view | Views listen to the bus; they do not know each other |
 | A new kind of step (drum hit, arpeggio pattern) | A `StepKind`: pitches, equality, label, text form | The store, compiler and player are generic over the payload |
 | A sound output (sampler, MIDI file writer) | A `NoteSink` | The player fans out to any number of sinks |
-| A different clock | A `TransportPort` | The player schedules in musical time and owns no timer |
+| An instrument for the page's own sound | An `Instrument`: how to make its voices, and what to fetch first | The sound output queues, switches and silences; it does not know what a voice is |
+| A different clock | A clock function for `createLookAheadTransport`, or a `TransportPort` of your own | The player schedules in musical time and owns no timer; one contract test says what a transport must do |
 | A note input (MIDI keyboard, on-screen keys) | Calls into the recorder | Recording is a pure quantiser plus one store command |
 | A file format | A text or binary codec over plain sequence data | The state is plain serialisable data |
 | Notation | A renderer over the compiled timeline | The timeline already says what sounds when |
@@ -155,6 +162,43 @@ Built in P3. Source: `src/core/instruments/` and `src/core/bus/`.
 
 Left to later phases: fret spacing, string gauges and the slider's pixels (P5, with the widgets), the sax fingering model (P7).
 
+### 3.5 Audio and MIDI
+
+Built in P4. Source: `src/audio/`, and for the transport `src/core/sequencer/look-ahead-transport.ts`. Check page: `dev/audio-check.html`, served by `npm run dev`.
+
+- **The transport is the library's own.** It runs on any clock it is given and is woken from outside. Each wake delivers the callbacks that lie within the next tenth of a second, each with the exact audio time of its position, and a sink schedules its sound for that time. This transport and the hand-cranked one of the tests walk their schedule with the same code, and one contract test runs against both, so what the player's tests show holds for real playback.
+- **Why not Tone's Transport.** This departs from the plan's first wording and is the lead's choice. Tone's Transport counts in ticks of 1/192 of a quarter note, so quintuplets and septuplets would be rounded. It reports a position that can lie beyond a callback it has not delivered yet, which the player would have to guess around. It is one object shared by everything on a page that uses Tone. After the page was held up it fires every missed callback at once. Tone still supplies the audio clock, the ticker that keeps running in a hidden tab, and the instruments. A transport on Tone's can be written later behind the same interface, in about a hundred lines.
+- **When the page is held up** (a long task, a blocking dialog), the music waits and then carries on from where it was. The notes that were missed are not struck together.
+- **Sinks keep what is not due yet.** A call for a time well ahead, such as the release of a preview, waits in the sink and is handed on only when it has come close. "All notes off" drops what waits, so nothing is left inside Tone or inside a device that could sound later.
+- **Silencing retires the voices.** The page's own sound does not ask its instrument to release. It fades that set of voices out in 20 ms and throws it away; the next note gets a fresh set. No state of an instrument can leave a note hanging.
+- **Instruments.** The synth is Tone's plain synth voice, as before. The piano is a sampler on the Salamander mp3 set. Its thirty files (2 MB) are fetched the first time the piano is chosen, and the synth keeps playing until they have arrived. A page that offers the piano shows the credit, which the library exports as `PIANO_CREDIT`.
+- **MIDI output.** It is off until the user turns it on, and only then is the browser asked for access. An answer that takes long is reported as slow and still accepted when it comes. The list of outputs follows devices that are plugged in or pulled out. The sink remembers which port each sounding note went to, so the note-off goes there as well: when the output is changed, when MIDI is turned off, on Stop and when the page is left.
+- **MIDI timing.** Every message carries the time its note is due, converted from the audio clock, so a device plays in step with the page's sound.
+- **The engine** wires these together and owns no browser object. Clock, ticker, animation frames, timers and MIDI access come in as ports. One file plugs in the browser and one file talks to Tone; neither holds logic.
+
+| Legacy behaviour | New behaviour |
+|---|---|
+| A chord starts when its callback runs: up to 30 ms late, and all missed chords at once after the page was blocked | Each note is scheduled for its exact time; after a block the music carries on, late but in rhythm |
+| Stop leaves the synth ringing for the rest of the chord | Silence within 20 ms |
+| MIDI access is requested on every page load | Only when the user turns MIDI on |
+| A device plugged in later never appears, and one pulled out makes every send throw | The list follows the devices; a send to a missing device does nothing |
+| Note-offs go to whichever output is selected at that moment | To the output that got the note-on |
+| MIDI runs 100 ms ahead of the synth | Both are timed from one clock |
+| The note-off of a preview cuts a later note of the same pitch | A new preview, playback and Stop drop the release that still waits |
+| An empty MIDI message is sent before playback and on Stop | Messages are built one note at a time, so there is no empty one |
+| The library reads two page globals for sound and MIDI | Sinks are passed to the player |
+
+Measured with real sound on the check page on 2026-12-09, in the built-in browser of the Claude desktop app (Chromium):
+
+- Sound starts within one audio block, under 3 ms, of the time it was scheduled for.
+- After the page was blocked for 2.5 s, the next note followed 0.7 s later and the rhythm was as written. No call reached a sink late.
+- Stop was silent within 20 ms, with the synth and with the piano, and stayed silent.
+- A seven-note chord peaked at 0.56 of full scale with the synth and 0.58 with the piano, so there is no clipping.
+- The piano fetched its 30 files (2,021,677 bytes) once, when it was chosen.
+- No MIDI request was made before the checkbox was ticked, and one when it was.
+
+Not verified: MIDI on a real device (that browser refuses MIDI access, so only the "refused" path ran in a browser); playback while the tab is hidden; Firefox and Safari. Not built: MIDI input (P7), and a setting for a device's own latency.
+
 ## 4. The sequencer core
 
 Built first, on the owner's request, and verified on 2026-12-09 with the 1,240 tests of that day: typecheck and lint are clean, and every line of `src/core` is covered. Source: `src/core/sequencer/`; public surface: `src/core/index.ts`.
@@ -174,6 +218,7 @@ Built first, on the owner's request, and verified on 2026-12-09 with the 1,240 t
 
 - The **compiler** is a pure function from a sequence to a timeline: events (what sounds, from when, for how long, covering which steps) and one span per step.
 - The **player** is a state machine with two states, stopped and playing. It talks to a transport port and to note sinks, never to Tone.js or MIDI directly.
+- There are two **transports**: a hand-cranked one for tests and a look-ahead one for real playback (section 3.5). Both walk their schedule with one shared module, and one contract test runs against both.
 - The playhead and the selection are separate. Playback never changes the selection, so the chord builder can never overwrite whichever chord happens to be playing.
 - Edits during playback recompile and reschedule. The playhead stays on the same step when it still exists.
 - Stop silences every sink and invalidates callbacks already in flight.
@@ -240,7 +285,7 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 | **P1 Theory** | `core/theory` over the `tonal` library: note spelling, scales, keys, key signatures, diatonic chords; in-house tuning parser and presets | M | Every scale and key spells correctly against reference tables; all legacy tunings parse; property tests pass. *Done on 2026-12-09: section 3.3.* |
 | **P2 Sequencer core** | Section 4 | M | Tie rules, state machine and text formats are covered by unit, property and parity tests. *Done, including the three additions decided on 2026-12-09: preview, the take view while recording, and part labels by position.* |
 | **P3 Instruments and bus** | Fretboard and keyboard models (pitch at string and fret, key layout, position range as fret indices), typed signals for picks, highlights and playhead | M | Models are tested without a DOM; a highlight set and a pick set fully describe what a view must draw. *Done on 2026-12-09: section 3.4.* |
-| **P4 Audio and MIDI** | Tone.js 15 transport and synth sinks, a sampled-piano voice from the Salamander mp3 set loaded on demand, Web MIDI output with opt-in start, timeout, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load |
+| **P4 Audio and MIDI** | A transport on the audio clock, synth and sampled-piano sinks through Tone.js 15 (the piano from the Salamander mp3 set, loaded on demand), Web MIDI output with opt-in start, a notice when the browser is slow, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load. *Done on 2026-12-09: section 3.5. MIDI has not been played on a real device.* |
 | **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings |
 | **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8) |
 | **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code |
@@ -257,10 +302,13 @@ P3 and P4 are independent of each other and can run in parallel after P2. P5 nee
 | Core | Properties: round trips, "events tile the loop", "no drift", "nothing sounds after stop" | fast-check |
 | Sequencer | Model-based: random interleavings of edits, play, stop and clock advances, with invariants checked after each step | fast-check with a fake transport |
 | Core against legacy | Parity with the old script where agreement is intended; each intended difference pinned as its own test | Vitest with the old file in a sandbox |
+| Transports | One contract test, run against the hand-cranked and the look-ahead transport | Vitest |
+| Audio | Unit tests against stand-ins for voices, MIDI ports, the clock and timers | Vitest, Node, no browser |
+| Audio | Real sound: a page that taps what goes to the speakers and every call the sinks receive | `dev/audio-check.html` in a browser, by ear or by script |
 | Widgets | A few smoke tests per element in a real browser | Playwright |
 | App | End-to-end check of the built site, and of a plain page that loads only the script-tag bundle | Playwright |
 
-Coverage thresholds apply to `src/core` (95% statements, 90% branches). The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
+Coverage thresholds apply to `src/core` and `src/audio` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
 
 ## 8. Build and deployment
 
@@ -280,13 +328,17 @@ Coverage thresholds apply to `src/core` (95% statements, 90% branches). The mode
 | Shadow DOM changes how the widgets are themed | Theme through `--cf-*` CSS variables; variants become attributes. Decide the variable names once, in P5, before the first widget ships |
 | Component tests need a real browser | Keep logic in `core`; only a few smoke tests per widget run in a browser |
 | TypeScript 7 is new and ships no programmatic API | Only the `tsc` command is used. The configuration is valid for TypeScript 6 as well |
-| Tone.js 15 changes calls the old code relies on (`PolySynth` arguments, `toMaster`) | Tone is touched in one adapter folder; the player is tested against a fake transport |
-| A MIDI driver stalls the browser while listing devices (seen with a Bluetooth LE driver on Windows) | Page code cannot fix this; it can avoid it: never request MIDI at load, race the request against a timeout, show a hint |
-| A sink must drop queued calls on "all notes off" (previews queue their release), and cancelling queued Web MIDI messages is not reliably available in browsers | Unverified until P4. If it cannot be relied on, the MIDI sink times releases itself instead of queueing them |
+| Tone.js 15 changes calls the old code relies on (`PolySynth` arguments, `toMaster`) | Closed in P4: one adapter file of about 150 lines talks to Tone 15.1.22, and it was checked with real sound |
+| A MIDI driver stalls the browser while listing devices (seen with a Bluetooth LE driver on Windows) | Page code cannot fix this; it avoids it: MIDI is requested only when the user turns it on, and an answer that takes more than five seconds is reported as slow |
+| A sink must drop queued calls on "all notes off" (previews queue their release), and cancelling queued Web MIDI messages is not reliably available in browsers | Closed in P4: the sinks keep a call until its time is close and hand over nothing they would have to take back |
+| MIDI output has never been played on a real device | It is unit-tested against a stand-in for Web MIDI. The audio check page is ready for a try with a device in Chrome |
+| Playback while the tab is hidden is unverified | The ticks come from Tone's worker-based ticker, which is made for this. To be checked in P6 |
+| Loading the audio layer creates Tone's audio context at once, silent and stopped, and Chrome logs a warning for a context created before a click | Harmless. A page that minds loads the audio entry on the first click |
+| The MIDI time stamp allows for the browser's own delay but not for the sound card's, which the audio library does not report | A device may sound a few tens of milliseconds ahead of the speakers. If it matters, add a setting |
 | The size `tonal` adds to the bundle has not been measured (the 15 KB figure is an estimate) | Measure when the build exists (P6). One file imports `tonal`, so moving to its smaller sub-packages is a one-file change |
 | Visual drift when SVG assets are redrawn by code | Screenshot comparison against the old drawings before the old files are deleted |
 | The two apps fork again | One repository and one library, both apps built from it, no copied files |
 
 ## 10. Sources
 
-Versions were read from the npm registry on 2026-12-09. TypeScript 7.0.2, Vitest 5.1.2, fast-check 4.11.0, Biome 2.6.10 and tonal 6.19.1 are installed and running in this branch. The view-layer, toolchain and library comparisons rest on documentation and the registry; no candidate framework was run.
+Versions were read from the npm registry on 2026-12-09. TypeScript 7.0.2, Vitest 5.1.2, fast-check 4.11.0, Biome 2.6.10, tonal 6.19.1, Tone.js 15.1.22 and Vite 8.4.2 are installed and running in this branch. Vite is used as the development server only; the build is set up in P6. What section 3.5 says about Tone's Transport was read from the source of Tone.js 15.1.22. The view-layer, toolchain and library comparisons rest on documentation and the registry; no candidate framework was run.

@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "vite",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -21,9 +22,11 @@
     "@vitest/coverage-v8": "^5.1.2",
     "fast-check": "^4.11.0",
     "typescript": "~7.0.2",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "tonal": "6.19.1"
+    "tonal": "6.19.1",
+    "tone": "15.1.22"
   }
 }

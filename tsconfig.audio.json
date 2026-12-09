@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "declaration": true,
+    "isolatedDeclarations": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.audio.tsbuildinfo"
+  },
+  "include": ["src/audio/**/*.ts"],
+  "exclude": ["src/audio/**/*.test.ts", "src/audio/testing/**"]
+}

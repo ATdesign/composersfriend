@@ -134,6 +134,7 @@ describe('the public surface of the core', () => {
         'chordSequencerConfig',
         'compile',
         'createInitialState',
+        'createLookAheadTransport',
         'createNoteKind',
         'createPlayer',
         'createRecorder',

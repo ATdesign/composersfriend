@@ -140,6 +140,11 @@ export type { NoteKindOptions, NotePayload } from './sequencer/kinds/note.ts';
 export { createNoteKind, noteKind, noteSequencerConfig } from './sequencer/kinds/note.ts';
 
 // Sequencer: playback
+export type {
+  LookAheadTransport,
+  LookAheadTransportOptions,
+} from './sequencer/look-ahead-transport.ts';
+export { createLookAheadTransport } from './sequencer/look-ahead-transport.ts';
 export { createPlayer } from './sequencer/player.ts';
 
 // Sequencer: recording and the combined play / record control
