@@ -16,16 +16,12 @@
 
 import {
   type CSSResultGroup,
-  css,
   html,
   LitElement,
-  nothing,
   type PropertyDeclarations,
   type TemplateResult,
 } from 'lit';
-import { live } from 'lit/directives/live.js';
 import type { AudioEngine } from '../audio/engine.ts';
-import { PIANO_CREDIT } from '../audio/piano-samples.ts';
 import {
   CHORD_DEFAULT_OCTAVE,
   type ChordPayload,
@@ -39,7 +35,6 @@ import {
   type InstrumentBus,
   type PitchClass,
   type PitchSpelling,
-  parseTuning,
   pitchClassOfSpelled,
   type Session,
   type Store,
@@ -58,42 +53,30 @@ import {
   chordLabeller,
   commentForKey,
   keyInComments,
-  presetFor,
   type StringInstrument,
-  tuningOptions,
 } from './app-helpers.ts';
+import {
+  type AppVoice,
+  midiOptions,
+  midiOutputOption,
+  optionStyles,
+  soundOptions,
+} from './audio-options.ts';
+import { pageStyles, section } from './page-frame.ts';
+import { takesSpaceBar } from './space-bar.ts';
+import {
+  type TuningState,
+  tuningAtStart,
+  tuningControls,
+  tuningStyles,
+} from './tuning-controls.ts';
 
-/** The instruments the app's own sound offers. */
-export type AppVoice = 'synth' | 'piano';
-
-/** The value of the menu entry that opens the field for a tuning of the user's own. */
-const CUSTOM = 'custom';
-
-/** What the app knows about the tuning of one stringed instrument. */
-interface TuningState {
-  /** The tuning the fretboard uses. It is always one that can be read. */
-  readonly tuning: string;
-  /** What stands in the field for a custom tuning while that field is open; null while it is closed. */
-  readonly draft: string | null;
-  /** Why the last custom tuning was turned down, or null. */
-  readonly problem: string | null;
-}
+export type { AppVoice };
 
 const TUNING_AT_START: Readonly<Record<StringInstrument, string>> = {
   guitar: 'E2A2D3G3B3E4',
   bass: 'E1A1D2G2',
 };
-
-/** True for a place where the space bar types or presses something, so that it must not start playback. */
-function takesSpaceBar(target: EventTarget | undefined): boolean {
-  if (!(target instanceof HTMLElement || target instanceof SVGElement)) {
-    return false;
-  }
-  return (
-    target.matches('input, textarea, select, button, summary, [contenteditable]') ||
-    target.closest('[role="button"], [role="slider"]') !== null
-  );
-}
 
 export class CfApp extends LitElement {
   static override properties: PropertyDeclarations = {
@@ -101,68 +84,10 @@ export class CfApp extends LitElement {
     tunings: { state: true },
   };
 
-  static override styles: CSSResultGroup = css`
-    :host {
-      color: #222;
-      display: block;
-      font: 15px var(--cf-font, 'Fira Sans', system-ui, sans-serif);
-      margin: 0 auto;
-      max-width: 900px;
-      padding: 20px 10px;
-    }
-    h1 {
-      font-size: 1.7em;
-      font-weight: normal;
-      margin: 0 0 0.6em;
-    }
-    details {
-      margin-bottom: 14px;
-    }
-    summary {
-      background: #eee;
-      cursor: pointer;
-      font-size: 1.05em;
-      padding: 5px;
-    }
-    .content {
-      padding-top: 12px;
-    }
-    .centred {
-      margin: 0 auto;
-    }
-    .tuning {
-      align-items: center;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      justify-content: center;
-      margin-top: 10px;
-    }
-    select,
-    input,
-    button {
-      font: inherit;
-    }
-    .tuning select {
-      max-width: 100%;
-      width: 711px;
-    }
-    .problem {
-      color: #c00;
-      flex-basis: 100%;
-      margin: 0;
-      text-align: center;
-    }
-    .options label,
-    .options p {
-      display: block;
-      margin: 0 0 10px;
-    }
-    .note {
-      color: #666;
-      font-size: 0.9em;
-    }
-  `;
+  static override styles: CSSResultGroup = [pageStyles, tuningStyles, optionStyles];
+
+  /**
+   * The audio engine to play through.  `;
 
   /**
    * The audio engine to play through. A page leaves it alone and gets the
@@ -189,8 +114,8 @@ export class CfApp extends LitElement {
     super();
     this.audio = null;
     this.tunings = {
-      guitar: { tuning: TUNING_AT_START.guitar, draft: null, problem: null },
-      bass: { tuning: TUNING_AT_START.bass, draft: null, problem: null },
+      guitar: tuningAtStart(TUNING_AT_START.guitar),
+      bass: tuningAtStart(TUNING_AT_START.bass),
     };
   }
 
@@ -327,169 +252,10 @@ export class CfApp extends LitElement {
   // Tunings
   // -------------------------------------------------------------------------
 
-  #setTuning(instrument: StringInstrument, change: Partial<TuningState>): void {
-    this.tunings = { ...this.tunings, [instrument]: { ...this.tunings[instrument], ...change } };
-  }
-
-  #onTuningChosen(instrument: StringInstrument, value: string): void {
-    if (value === CUSTOM) {
-      // The field opens with the tuning in use, ready to be changed.
-      this.#setTuning(instrument, { draft: this.tunings[instrument].tuning, problem: null });
-    } else {
-      this.#setTuning(instrument, { tuning: value, draft: null, problem: null });
-    }
-  }
-
-  #applyCustomTuning(instrument: StringInstrument): void {
-    const draft = (this.tunings[instrument].draft ?? '').trim();
-    const read = parseTuning(draft);
-    if (read.ok) {
-      this.#setTuning(instrument, { tuning: draft, draft, problem: null });
-    } else {
-      // The fretboard keeps the tuning it has; the field keeps what was typed, to be put right.
-      this.#setTuning(instrument, { problem: read.message });
-    }
-  }
-
   #tuningControls(instrument: StringInstrument): TemplateResult {
-    const state = this.tunings[instrument];
-    const preset = presetFor(instrument, state.tuning);
-    const isCustom = state.draft !== null || preset === null;
-    const draft = state.draft ?? state.tuning;
-    return html`
-      <div class="tuning" data-instrument=${instrument}>
-        <select
-          aria-label="Tuning of the ${instrument}"
-          .value=${live(preset === null || state.draft !== null ? CUSTOM : preset)}
-          @change=${(event: Event) =>
-            this.#onTuningChosen(instrument, (event.target as HTMLSelectElement).value)}
-        >
-          ${tuningOptions(instrument).map(
-            (option) =>
-              html`<option value=${option.value} ?selected=${!isCustom && option.value === preset}>
-                ${option.label}
-              </option>`,
-          )}
-          <option value=${CUSTOM} ?selected=${isCustom}>&gt; Custom tuning</option>
-        </select>
-        ${
-          isCustom
-            ? html`
-                <input
-                  class="custom"
-                  aria-label="Custom tuning of the ${instrument}, lowest string first"
-                  .value=${live(draft)}
-                  @input=${(event: Event) =>
-                    this.#setTuning(instrument, {
-                      draft: (event.target as HTMLInputElement).value,
-                    })}
-                  @keydown=${(event: KeyboardEvent) => {
-                    if (event.key === 'Enter') {
-                      this.#applyCustomTuning(instrument);
-                    }
-                  }}
-                />
-                <button class="apply" type="button" @click=${() => this.#applyCustomTuning(instrument)}>
-                  Use
-                </button>
-                <button
-                  class="cancel"
-                  type="button"
-                  @click=${() => this.#setTuning(instrument, { draft: null, problem: null })}
-                >
-                  Cancel
-                </button>
-              `
-            : nothing
-        }
-        ${state.problem === null ? nothing : html`<p class="problem" role="alert">${state.problem}</p>`}
-      </div>
-    `;
-  }
-
-  // -------------------------------------------------------------------------
-  // Options
-  // -------------------------------------------------------------------------
-
-  #options(audio: AudioEngine<AppVoice>): TemplateResult {
-    const sound = audio.sound.state.get();
-    const midi = audio.midi.state.get();
-    const outputs = midi.status === 'on' ? midi.outputs : [];
-    const fetching = {
-      no: '',
-      yes: 'Fetching the piano…',
-      failed: 'The piano could not be fetched.',
-    };
-    const midiNotes: Readonly<Record<typeof midi.status, string>> = {
-      off: '',
-      unsupported: 'This browser has no MIDI.',
-      connecting:
-        midi.status === 'connecting' && midi.slow
-          ? 'The browser is taking long to answer. It may be asking you for permission, or looking for devices.'
-          : 'Asking the browser…',
-      refused: midi.status === 'refused' ? `The browser refused: ${midi.message}` : '',
-      on: outputs.length === 0 ? 'No MIDI device is connected.' : '',
-    };
-    return html`
-      <div class="options">
-        <label>
-          <input
-            class="use-sound"
-            type="checkbox"
-            .checked=${live(sound.enabled)}
-            @change=${(event: Event) => audio.sound.setEnabled((event.target as HTMLInputElement).checked)}
-          />
-          Play sound
-        </label>
-        <label>
-          Instrument
-          <select
-            class="voice"
-            .value=${live(sound.chosen)}
-            @change=${(event: Event) =>
-              audio.sound.choose(
-                (event.target as HTMLSelectElement).value === 'piano' ? 'piano' : 'synth',
-              )}
-          >
-            <option value="synth" ?selected=${sound.chosen === 'synth'}>Synth</option>
-            <option value="piano" ?selected=${sound.chosen === 'piano'}>Piano</option>
-          </select>
-          <span class="note voice-note">${fetching[sound.fetching]}</span>
-        </label>
-        ${sound.chosen === 'piano' ? html`<p class="note credit">${PIANO_CREDIT}</p>` : nothing}
-        <label>
-          <input
-            class="use-midi"
-            type="checkbox"
-            .checked=${live(midi.status === 'on' || midi.status === 'connecting')}
-            @change=${(event: Event) => {
-              if ((event.target as HTMLInputElement).checked) {
-                audio.midi.turnOn();
-              } else {
-                audio.midi.turnOff();
-              }
-            }}
-          />
-          Use MIDI output
-        </label>
-        <label>
-          <select
-            class="midi-output"
-            aria-label="MIDI output"
-            ?disabled=${outputs.length === 0}
-            @change=${(event: Event) => audio.midi.chooseOutput((event.target as HTMLSelectElement).value)}
-          >
-            ${outputs.map(
-              (output) =>
-                html`<option value=${output.id} ?selected=${midi.status === 'on' && midi.outputId === output.id}>
-                  ${output.name}
-                </option>`,
-            )}
-          </select>
-        </label>
-        <p class="note midi-note" role="status">${midiNotes[midi.status]}</p>
-      </div>
-    `;
+    return tuningControls(instrument, this.tunings[instrument], (next) => {
+      this.tunings = { ...this.tunings, [instrument]: next };
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -509,24 +275,15 @@ export class CfApp extends LitElement {
     return this.#labels.of;
   }
 
-  #section(title: string, content: TemplateResult, open: boolean = true): TemplateResult {
-    return html`
-      <details ?open=${open}>
-        <summary>${title}</summary>
-        <div class="content">${content}</div>
-      </details>
-    `;
-  }
-
   protected override render(): TemplateResult {
     const { bus, store } = this;
     return html`
       <h1>Composer's Friend</h1>
-      ${this.#section(
+      ${section(
         'Circle of Fifths',
         html`<cf-circle-of-fifths class="centred" style="max-width: 596px" .bus=${bus}></cf-circle-of-fifths>`,
       )}
-      ${this.#section(
+      ${section(
         'Chord Progressions',
         html`<cf-progression-map
           class="centred"
@@ -536,7 +293,7 @@ export class CfApp extends LitElement {
             this.#addChord(pitchClassOfSpelled(event.detail.root), event.detail.quality)}
         ></cf-progression-map>`,
       )}
-      ${this.#section(
+      ${section(
         'Chord Builder',
         html`<cf-chord-builder
           class="centred"
@@ -547,7 +304,7 @@ export class CfApp extends LitElement {
             this.#addChord(event.detail.root, event.detail.quality)}
         ></cf-chord-builder>`,
       )}
-      ${this.#section(
+      ${section(
         'Chord Player',
         html`<cf-sequencer
           class="centred"
@@ -560,11 +317,11 @@ export class CfApp extends LitElement {
           @cf-sequence-import=${(event: CustomEvent<SequenceImportDetail>) => this.#onImport(event)}
         ></cf-sequencer>`,
       )}
-      ${this.#section(
+      ${section(
         'Keyboard',
         html`<cf-keyboard class="centred" style="max-width: 727px" .bus=${bus} range="C2-B5"></cf-keyboard>`,
       )}
-      ${this.#section(
+      ${section(
         'Guitar',
         html`<cf-fretboard
             class="centred guitar"
@@ -574,7 +331,7 @@ export class CfApp extends LitElement {
           ></cf-fretboard>
           ${this.#tuningControls('guitar')}`,
       )}
-      ${this.#section(
+      ${section(
         'Bass',
         html`<cf-fretboard
             class="centred bass"
@@ -588,13 +345,15 @@ export class CfApp extends LitElement {
           ${this.#tuningControls('bass')}`,
         false,
       )}
-      ${this.#section(
+      ${section(
         'Options',
         this.audio === null
           ? html`<p class="note">Loading the sound…</p>`
-          : this.#options(this.audio),
+          : html`<div class="options">
+              ${soundOptions(this.audio.sound)} ${midiOptions(midiOutputOption(this.audio.midi))}
+            </div>`,
       )}
-      ${this.#section(
+      ${section(
         'About',
         html`
           <p>

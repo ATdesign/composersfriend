@@ -5,12 +5,8 @@ import {
   describeMessages,
   type FakeMidiAccess,
 } from '../testing/doubles.ts';
-import {
-  createMidiOutput,
-  type MidiOutput,
-  type MidiOutputOptions,
-  type MidiState,
-} from './midi-output.ts';
+import type { MidiState } from './midi-devices.ts';
+import { createMidiOutput, type MidiOutput, type MidiOutputOptions } from './midi-output.ts';
 import type { MidiAccess } from './midi-ports.ts';
 
 /** One time the browser was asked for access, with the means to answer. */
@@ -104,11 +100,11 @@ describe('createMidiOutput', () => {
 
       expect(output.state.get()).toEqual({
         status: 'on',
-        outputs: [
+        ports: [
           { id: 'a', name: 'Synth A' },
           { id: 'b', name: 'Synth B' },
         ],
-        outputId: 'a',
+        portId: 'a',
       });
     });
 
@@ -117,7 +113,7 @@ describe('createMidiOutput', () => {
 
       output.sink.noteOn([60], 0);
 
-      expect(output.state.get()).toEqual({ status: 'on', outputs: [], outputId: null });
+      expect(output.state.get()).toEqual({ status: 'on', ports: [], portId: null });
       expect(devices.sent).toEqual([]);
     });
 
@@ -129,7 +125,7 @@ describe('createMidiOutput', () => {
       await settle();
 
       expect(rig.output.state.get()).toMatchObject({
-        outputs: [{ id: 'x7', name: 'MIDI output x7' }],
+        ports: [{ id: 'x7', name: 'MIDI output x7' }],
       });
     });
 
@@ -146,7 +142,7 @@ describe('createMidiOutput', () => {
 
       askings[0]?.grant();
       await settle();
-      expect(output.state.get()).toMatchObject({ status: 'on', outputId: 'a' });
+      expect(output.state.get()).toMatchObject({ status: 'on', portId: 'a' });
     });
 
     it('waits five seconds before it calls the browser slow, unless told otherwise', () => {
@@ -236,7 +232,7 @@ describe('createMidiOutput', () => {
 
       output.turnOn();
       expect(askings).toHaveLength(1);
-      expect(output.state.get()).toMatchObject({ status: 'on', outputId: 'a' });
+      expect(output.state.get()).toMatchObject({ status: 'on', portId: 'a' });
     });
 
     it('does not say "slow" or "refused" about a request the user no longer waits for', async () => {
@@ -300,8 +296,8 @@ describe('createMidiOutput', () => {
 
       expect(output.state.get()).toEqual({
         status: 'on',
-        outputs: [{ id: 'a', name: 'Late Synth' }],
-        outputId: 'a',
+        ports: [{ id: 'a', name: 'Late Synth' }],
+        portId: 'a',
       });
       expect(log()).toEqual(['a: on 60 ch0 v100 @0']);
     });
@@ -319,8 +315,8 @@ describe('createMidiOutput', () => {
 
       expect(output.state.get()).toEqual({
         status: 'on',
-        outputs: [{ id: 'b', name: 'Device b' }],
-        outputId: 'b',
+        ports: [{ id: 'b', name: 'Device b' }],
+        portId: 'b',
       });
       expect(log()).toEqual(['a: on 60 ch0 v100 @0', 'b: on 62 ch0 v100 @500']);
     });
@@ -332,7 +328,7 @@ describe('createMidiOutput', () => {
       output.sink.noteOn([60], 0);
       output.sink.allNotesOff();
 
-      expect(output.state.get()).toEqual({ status: 'on', outputs: [], outputId: null });
+      expect(output.state.get()).toEqual({ status: 'on', ports: [], portId: null });
       expect(devices.sent).toEqual([]);
     });
 
@@ -369,7 +365,7 @@ describe('createMidiOutput', () => {
       output.chooseOutput('b');
       output.sink.noteOn([62], 0.5);
 
-      expect(output.state.get()).toMatchObject({ outputId: 'b' });
+      expect(output.state.get()).toMatchObject({ portId: 'b' });
       expect(log()).toEqual([
         'a: on 60 ch0 v100 @0',
         'a: off 60 ch0 v0 @499',
@@ -393,10 +389,10 @@ describe('createMidiOutput', () => {
       output.chooseOutput('b');
 
       devices.pullOut('b');
-      expect(output.state.get()).toMatchObject({ outputId: 'a' });
+      expect(output.state.get()).toMatchObject({ portId: 'a' });
 
       devices.plugIn('b');
-      expect(output.state.get()).toMatchObject({ outputId: 'b' });
+      expect(output.state.get()).toMatchObject({ portId: 'b' });
     });
 
     it('remembers a choice made while MIDI is off', async () => {
@@ -409,7 +405,7 @@ describe('createMidiOutput', () => {
       askings[0]?.grant();
       await settle();
 
-      expect(output.state.get()).toMatchObject({ outputId: 'b' });
+      expect(output.state.get()).toMatchObject({ portId: 'b' });
     });
 
     it('plays on the first output while the chosen one is not connected', async () => {
@@ -417,7 +413,7 @@ describe('createMidiOutput', () => {
 
       output.chooseOutput('not plugged in');
 
-      expect(output.state.get()).toMatchObject({ outputId: 'a' });
+      expect(output.state.get()).toMatchObject({ portId: 'a' });
     });
   });
 
@@ -473,5 +469,76 @@ describe('createMidiOutput', () => {
     rig.output.sink.noteOn([60], 0);
 
     expect(rig.log()).toEqual(['a: on 60 ch3 v80 @0']);
+  });
+
+  describe('the sound of a device', () => {
+    it('asks a device for no sound unless it is given a program', async () => {
+      const { devices } = await turnedOn('a');
+
+      expect(devices.sent).toEqual([]);
+    });
+
+    it('asks each device for the program when it comes into use, on the channel it plays on', async () => {
+      const rig = createRig({ program: 65, channel: 2 });
+      rig.devices.plugIn('a');
+      rig.devices.plugIn('b');
+      rig.output.turnOn();
+      rig.askings[0]?.grant();
+      await settle();
+
+      expect(rig.devices.sent).toEqual([{ portId: 'a', data: [0xc2, 65], timestamp: undefined }]);
+
+      rig.output.chooseOutput('b');
+
+      expect(rig.devices.sent.at(-1)).toEqual({
+        portId: 'b',
+        data: [0xc2, 65],
+        timestamp: undefined,
+      });
+      expect(rig.devices.sent).toHaveLength(2);
+    });
+
+    it('sends the program on the first channel when it is given none', async () => {
+      const rig = createRig({ program: 0 });
+      rig.devices.plugIn('a');
+      rig.output.turnOn();
+      rig.askings[0]?.grant();
+      await settle();
+
+      expect(rig.devices.sent.map((message) => message.data)).toEqual([[0xc0, 0]]);
+    });
+
+    it('does not ask again while the same device stays in use', async () => {
+      const rig = createRig({ program: 65 });
+      rig.devices.plugIn('a');
+      rig.output.turnOn();
+      rig.askings[0]?.grant();
+      await settle();
+
+      rig.devices.plugIn('b');
+      rig.output.chooseOutput('a');
+
+      expect(rig.devices.sent).toHaveLength(1);
+    });
+
+    it('plays on a device that would not take the program', async () => {
+      const rig = createRig({ program: 65 });
+      rig.devices.plugIn('a').refuses = true;
+      rig.output.turnOn();
+      rig.askings[0]?.grant();
+      await settle();
+
+      expect(rig.output.state.get()).toMatchObject({ status: 'on', portId: 'a' });
+      rig.devices.port('a').refuses = false;
+      rig.output.sink.noteOn([60], 0);
+      expect(rig.log()).toEqual(['a: on 60 ch0 v100 @0']);
+    });
+
+    it('turns down a program that no device has', () => {
+      for (const program of [-1, 128, 1.5, Number.NaN]) {
+        expect(() => createRig({ program })).toThrow(RangeError);
+      }
+      expect(() => createRig({ program: 127 })).not.toThrow();
+    });
   });
 });

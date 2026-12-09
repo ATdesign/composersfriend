@@ -69,30 +69,32 @@ src/
     pitch/       MIDI notes, pitch classes, note names as written, chord table
     theory/      keys, scales, spelling, the chords of a key, tunings
     sequencer/   steps, store, commands, compiler, player, transports, text, recording
-    instruments/ fretboard and keyboard models; fingering models      (P7)
+    instruments/ fretboard and keyboard models; fingering charts
     bus/         signals, highlights in layers, the pick set, the bus
     testing/     fake transport, recording sink, notes and keys by name
   audio/         sound and MIDI for the core: sinks, instruments, the engine
-    midi/        Web MIDI: the list of outputs, the sink, the messages
+    midi/        Web MIDI: the devices, output with its sink, input, the messages
     tone/        the one file that talks to Tone.js
     testing/     stand-ins for voices, MIDI ports, the clock and timers
   ui/            Lit custom elements, SVG drawn by code
     geometry/    where everything of each drawing lies: pure code and tables
-    elements/    the five elements
+    elements/    the elements
     testing/     helpers for the tests that run in a browser
-  app/           Composer's Friend, the application: one element, <cf-app>
+  app/           Composer's Friend, the application: one element, <cf-app>,
+                 and the page parts both apps draw (frame, tuning menu, options)
+  sax/           Sax Player's Friend, the application: one element, <sf-app>
   index.ts       everything in one entry, for the script-tag bundle
-  sax/           Sax Player's Friend                                  (P7)
 tests/
   legacy/        the old script as an oracle; parity tests
   e2e/           browser checks of the built site                     (P6)
 dev/             pages for checking by ear and by measurement (`npm run dev`)
 examples/        pages that use the library as an outside page would
+sax/             the page of Sax Player's Friend (the page of Composer's Friend is the root index.html)
 legacy/          the first version of the page; js/, css/ and svg/ hold what it loads
 scripts/         the step of the build that copies the old files into the site
 ```
 
-Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `sax` import all three.
+Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `sax` import all three, and `sax` takes the shared page parts from `app`.
 
 Six mechanisms enforce this, so it cannot erode quietly:
 
@@ -100,7 +102,7 @@ Six mechanisms enforce this, so it cannot erode quietly:
 - A lint rule bans the same globals in `core`.
 - A lint rule allows `tonal` to be imported by one file only, `src/core/theory/tonal-adapter.ts`.
 - A lint rule allows `tone` to be imported by one file only, `src/audio/tone/tone-adapter.ts`.
-- A lint rule allows `lit` to be imported in `src/ui` only.
+- A lint rule allows `lit` to be imported in the view folders only: `src/ui`, `src/app` and `src/sax`.
 - In `audio`, a lint rule allows the browser's globals in `browser.ts` and the Tone adapter only. Everything else takes what it needs as a port, and is tested without a browser.
 
 ### 3.2 Open ends
@@ -171,7 +173,7 @@ Built in P3. Source: `src/core/instruments/` and `src/core/bus/`.
 | A fret range off the board leaves the slider without a number | The range is put in order and kept on the board |
 | A widget reaches into its partners through nullable globals | Everything goes over the bus; partners are optional |
 
-Left to later phases: fret spacing, string gauges and the slider's pixels (P5, with the widgets), the sax fingering model (P7).
+Left to later phases at the time: fret spacing, string gauges and the slider's pixels (built in P5, with the widgets), and the sax fingering model (built in P7, section 3.8).
 
 ### 3.5 Audio and MIDI
 
@@ -208,7 +210,7 @@ Measured with real sound on the check page on 2026-12-09, in the built-in browse
 - The piano fetched its 30 files (2,021,677 bytes) once, when it was chosen.
 - No MIDI request was made before the checkbox was ticked, and one when it was.
 
-Not verified: MIDI on a real device (that browser refuses MIDI access, so only the "refused" path ran in a browser); playback while the tab is hidden; Firefox and Safari. Not built: MIDI input (P7), and a setting for a device's own latency.
+Not verified: MIDI on a real device (that browser refuses MIDI access, so only the "refused" path ran in a browser); playback while the tab is hidden; Firefox and Safari. Not built: a setting for a device's own latency. MIDI input came in P7 (section 3.8).
 
 ### 3.6 Widgets
 
@@ -272,7 +274,38 @@ Built in P6. Source: `src/ui/elements/cf-sequencer.ts`, `src/app/`. The applicat
 
 Checked in a browser on 2026-12-09 against the built site (`npm run build`, `npm run preview`): the application at `/` (choose a key, add chords from the map, play, stop, switch to the piano, retune), the old page at `/legacy/`, the old script at `/js/composer-tools.js`, and `examples/script-tag.html`, which uses three elements from the one-file bundle with no script of its own. No error in the console on any of them.
 
-Not built: parts and recording in the sequencer view, and a rest switch on the cards (P7, where the note sequencer needs them); saving the sequence between visits; an automated end-to-end test of the built site (the check above was run once, by script, in the browser pane).
+Not built: saving the sequence between visits; an automated end-to-end test of the built site (the check above was run once, by script, in the browser pane). Parts, recording and a rest switch on the cards came in P7 (section 3.8).
+
+### 3.8 The sax app
+
+Built in P7. Source: `src/sax/`, `src/core/instruments/fingering.ts`, `src/audio/midi/midi-input.ts`, and in `src/ui` the two new elements and the additions to the sequencer view. The page is `sax/index.html`; the built site has it under `/sax/`.
+
+- **Fingering chart, the model.** A chart belongs to an instrument and knows the fingering of every note it has, and how far its written notes lie from the notes that sound. The alto saxophone's is the table of the first version: 33 written notes from A sharp 3 to F sharp 6, the keys of each hand by their numbers in the drawing. Notes are written pitches throughout.
+- **`<cf-fingering-chart pitch="C#5">`** draws the 23 keys and fills the ones that are pressed. The outlines are those of the first version's drawing, copied by a script into a typed table. A note the instrument has not got draws the whole chart faint.
+- **`<cf-staff-note pitch="C#5" length="1/8">`** writes one note or one rest on a treble staff: head, ledger lines, stem, flags, sharp or flat, a dot, a "3" for one of a triplet. It replaces VexFlow, which the first version loaded for exactly this. The shapes are drawn by rule and are plain; a length that is no note value is written as a quarter with the length beside it.
+- **The sequencer view** has three things a page asks for: the controls for parts (which one is shown; add, copy, remove; text then moves in and out with all the parts), a switch on every card that makes the step a rest, and a Record button when it is given a recorder. While a take runs the view draws it as it would be written down at that moment.
+- **MIDI input** sits beside MIDI output on one shared piece that asks the browser and follows the devices, so both behave alike: asked for only when turned on, a notice when the browser is slow, devices that come and go. It passes on every key pressed and released, on any channel, with the time of the message. What a listener hears always pairs up: a release without a press is dropped, and keys still down when the input changes are released.
+- **MIDI output can ask a device for a sound**, as a program number sent when the device comes into use. The sax app asks for the alto saxophone.
+- **`<sf-app>`** is the page of the first version rebuilt from the library. The page lives in two keys, so it holds two buses: the written side (the circle of fifths, the sequence, the charts and staves) and the sounding side (the keyboard, the guitar, sound and MIDI), and keeps the second in step with the first. A note clicked on the keyboard or the guitar, or played on a MIDI keyboard, becomes a step when the saxophone has it. The three charts show the step that plays, or else the one clicked or added last, with the nearest different note before and after it; that note is marked on keyboard and guitar where it sounds.
+- **Shared with Composer's Friend:** the page frame, the tuning menu and the options for sound and MIDI are drawn by the same code in both apps, and so is the rule for the space bar.
+
+| Legacy behaviour | New behaviour |
+|---|---|
+| The sax app carries its own diverged copy of the library and of the sequencer | One library, one sequencer core and one sequencer view for both apps |
+| The fingering chart is an SVG document inside the script | The keys are a typed table, drawn by code |
+| Notation needs the VexFlow library | A small element of the library draws the one note it has to |
+| A click on a key selects it, a second click only deselects it | Every click on a key is a note |
+| A note outside the saxophone's range is ignored without a word | Its chart is drawn faint, with the note named, and nothing is added |
+| A note just added shows the same fingering three times | The charts show it with the note before it and the first one after it |
+| Each recorded note is written into the sequence as it is played, and its length is corrected afterwards | The take is shown while it is played and written once, on the grid, when recording stops |
+| Without MIDI input, Record opens an alert | The reason stands beside the controls, and goes when MIDI input is on |
+| MIDI output asks the device for program 66, the tenor saxophone | It asks for 65, the alto |
+| Keys played during a take are heard only on a keyboard that has a sound of its own | They are also heard through the page's sound |
+| The scale of the written key is shown on the keyboard as written | The keyboard shows the key that sounds: E flat major for a written C major |
+
+Checked in a browser on 2026-12-10 against the built site: the sax page at `/sax/` (enter notes on the keyboard, the cards and the three charts with their staves, play and stop, the charts following the playhead, MIDI input refused by that browser and saying so), every note value and rest of the staff element side by side, and the page of Composer's Friend at `/` after the shared parts were moved. No error in the console.
+
+Not verified: MIDI input with a real keyboard, and so a real take (that browser refuses MIDI access; takes are covered by tests with a stand-in keyboard); the program change on a real device. Not built: recording from the on-screen keyboard; a clef other than the treble clef, or beams, in the staff element; a chart for another saxophone (the model takes any chart, the drawing is the alto's); a link from the old sax repository's page to this one.
 
 ## 4. The sequencer core
 
@@ -363,7 +396,7 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 | **P4 Audio and MIDI** | A transport on the audio clock, synth and sampled-piano sinks through Tone.js 15 (the piano from the Salamander mp3 set, loaded on demand), Web MIDI output with opt-in start, a notice when the browser is slow, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load. *Done on 2026-12-09: section 3.5. MIDI has not been played on a real device.* |
 | **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings. *Done on 2026-12-09: section 3.6. "From a script tag" waits for the P6 bundle; the elements work alone from a module import.* |
 | **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8). *Built on 2026-12-09: section 3.7. The live site is not switched: every step of that needs the owner, and [CUT_OVER.md](CUT_OVER.md) lists them. The old libraries stay as long as the old page does.* |
-| **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code |
+| **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code. *Done on 2026-12-10: section 3.8. MIDI input has not been tried with a real keyboard. The sibling repository is untouched.* |
 
 P3 and P4 are independent of each other and can run in parallel after P2. P5 needs P1 and P3. P7 needs P6 only for the shared sequencer view.
 
@@ -383,14 +416,15 @@ P3 and P4 are independent of each other and can run in parallel after P2. P5 nee
 | Widgets | The geometry of each drawing, against numbers measured on the old drawings | Vitest, Node, no browser |
 | Widgets | Each element in a real browser: what it draws, what a click does, two instances side by side | Vitest browser mode, with Playwright driving an installed browser (Edge on Windows, Chrome elsewhere) |
 | Sequencer view and app | Each in a real browser; the app with an audio engine that makes no sound and a clock the test moves | Vitest browser mode |
-| Built site | The application, the old page, the old script and a page that loads only the script-tag bundle | Once, by script, in a browser (2026-12-09). Not automated |
+| Sax app | In a real browser, with the same silent audio engine and a stand-in MIDI keyboard a test plays on | Vitest browser mode |
+| Built site | Both applications, the old page, the old script and a page that loads only the script-tag bundle | Once, by script, in a browser (2026-12-09, the sax page on 2026-12-10). Not automated |
 
-Coverage thresholds apply to `src/core`, `src/audio`, `src/ui` and `src/app` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
+Coverage thresholds apply to `src/core`, `src/audio`, `src/ui`, `src/app` and `src/sax` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
 
 ## 8. Build and deployment
 
-- **Outputs** (`npm run build`, into `dist/`): the application; under `lib/` the library as ES modules (`core.js`, `ui.js`, `audio.js`, and `composers-friend.js` for everything), type declarations, and `composers-friend.iife.js`, one file with Tone.js inside for a single script tag. There is no stylesheet: every element carries its own styles. The type declarations are written but have not been tried from an outside TypeScript project.
-- **Sizes** (minified, and gzipped): the application page 132 KB (45 KB) plus the audio file 241 KB (62 KB), which is fetched apart; the script-tag bundle 399 KB (117 KB); the core with `tonal` 70 KB (21 KB).
+- **Outputs** (`npm run build`, into `dist/`): the two applications, Composer's Friend at the root and the sax app under `sax/`; under `lib/` the library as ES modules (`core.js`, `ui.js`, `audio.js`, and `composers-friend.js` for everything), type declarations, and `composers-friend.iife.js`, one file with Tone.js inside for a single script tag. There is no stylesheet: every element carries its own styles. The type declarations are written but have not been tried from an outside TypeScript project.
+- **Sizes** (minified, and gzipped), after P7: the code both application pages share 150 KB (51 KB), with 6 KB for the page of Composer's Friend and 9 KB for the sax page on top, plus the audio file 243 KB (62 KB), which is fetched apart; the script-tag bundle 419 KB (123 KB); the core with `tonal` 73 KB (21 KB).
 - **Today the live site is the repository root on `master`, served by GitHub Pages with no build.** Merging this branch before changing that would break the site, because the root `index.html` becomes a source file.
 - **Cut-over, in this order** (the exact steps, with the workflow file for step 1, are in [CUT_OVER.md](CUT_OVER.md)):
   1. Add a Pages workflow on `master` that uploads the repository as it is.

@@ -407,4 +407,58 @@ describe('createAudioEngine', () => {
     expect(rig.synth.events).toHaveLength(eventsAfter);
     expect(rig.engine.midi.state.get()).toEqual({ status: 'off' });
   });
+
+  it('has MIDI input ready and off, and asks the browser for it only when it is turned on', async () => {
+    const rig = createRig();
+    const keys = rig.devices.plugInInput('k');
+    const heard: string[] = [];
+    rig.engine.midiInput.onKey((key) => heard.push(`${key.type} ${key.pitch} @${key.timeMs}`));
+
+    expect(rig.engine.midiInput.state.get()).toEqual({ status: 'off' });
+    expect(rig.midiRequests()).toBe(0);
+
+    rig.engine.midiInput.turnOn();
+    await rig.settle();
+    rig.run(0.25);
+    keys.play([0x90, 60, 100], 0);
+
+    expect(rig.midiRequests()).toBe(1);
+    expect(rig.engine.midiInput.state.get()).toMatchObject({ status: 'on', portId: 'k' });
+    // A message without a time of its own is timed on the clock MIDI output is stamped on.
+    expect(heard).toEqual(['on 60 @250']);
+    // Listening to keys plays nothing.
+    expect(rig.engine.midi.state.get()).toEqual({ status: 'off' });
+  });
+
+  it('says MIDI input is slow after the time it is given for MIDI', () => {
+    const rig = createRig({
+      midi: {
+        requestAccess: () => new Promise<MidiAccess>(() => {}),
+        toMidiTime: (audioTime) => audioTime * 1000,
+        nowMs: () => 0,
+        after: (_ms, fn) => {
+          fn();
+          return () => {};
+        },
+        slowAfterMs: 10,
+      },
+    });
+
+    rig.engine.midiInput.turnOn();
+
+    expect(rig.engine.midiInput.state.get()).toEqual({ status: 'connecting', slow: true });
+  });
+
+  it('lets go of MIDI input too when disposed', async () => {
+    const rig = createRig();
+    const keys = rig.devices.plugInInput('k');
+    rig.engine.midiInput.turnOn();
+    await rig.settle();
+
+    rig.engine.dispose();
+
+    expect(keys.listenerCount).toBe(0);
+    expect(rig.devices.listenerCount).toBe(0);
+    expect(rig.engine.midiInput.state.get()).toEqual({ status: 'off' });
+  });
 });

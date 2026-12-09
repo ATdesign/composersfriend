@@ -1,7 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 /**
- * The site: the application page with everything it loads.
+ * The site: the two application pages with everything they load. Composer's
+ * Friend is the page at the root, Sax Player's Friend the one under sax/.
  *
  * `npm run dev` serves the repository as it is, so the pages under dev/ and
  * the old page under legacy/ work from the same server. `npm run build:site`
@@ -16,6 +18,12 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        sax: fileURLToPath(new URL('./sax/index.html', import.meta.url)),
+      },
+    },
   },
   server: {
     port: 5173,

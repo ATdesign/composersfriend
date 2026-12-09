@@ -32,6 +32,11 @@ export interface BrowserAudioOptions {
   readonly midiChannel?: number;
   /** The velocity of every MIDI note, from 1 to 127. Defaults to 100. */
   readonly midiVelocity?: number;
+  /**
+   * The sound a MIDI device is asked for, as a program number from 0 to 127
+   * (65 is the alto saxophone of General MIDI). Left out, it keeps its own.
+   */
+  readonly midiProgram?: number;
 }
 
 const DEFAULT_PIANO_SAMPLES_URL = 'sounds/salamander/';
@@ -88,6 +93,7 @@ export function createBrowserAudio(options: BrowserAudioOptions = {}): AudioEngi
       after,
       ...(options.midiChannel === undefined ? {} : { channel: options.midiChannel }),
       ...(options.midiVelocity === undefined ? {} : { velocity: options.midiVelocity }),
+      ...(options.midiProgram === undefined ? {} : { program: options.midiProgram }),
     },
   });
 }

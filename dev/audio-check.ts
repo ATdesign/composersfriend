@@ -195,13 +195,13 @@ function drawSound(): void {
 
 function drawMidi(): void {
   const state = audio.midi.state.get();
-  const outputs = state.status === 'on' ? state.outputs : [];
+  const outputs = state.status === 'on' ? state.ports : [];
   midiOutputs.replaceChildren(
     ...outputs.map((output) => {
       const option = document.createElement('option');
       option.value = output.id;
       option.textContent = output.name;
-      option.selected = state.status === 'on' && state.outputId === output.id;
+      option.selected = state.status === 'on' && state.portId === output.id;
       return option;
     }),
   );

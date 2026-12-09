@@ -123,6 +123,12 @@ describe('the public surface of the core', () => {
         'sumFractions',
         'toDuration',
         'wholeNotesToSeconds',
+        // Fingering charts
+        'ALTO_SAXOPHONE',
+        'fingeringOf',
+        'fingeringRange',
+        'soundingPitch',
+        'writtenPitch',
         // Sequencer
         'CHORD_DEFAULT_OCTAVE',
         'CHORD_OCTAVE_MAX',

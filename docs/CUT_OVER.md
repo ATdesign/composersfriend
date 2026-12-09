@@ -61,6 +61,7 @@ Merge `refactor-2026` into `master` and push. The merge replaces the workflow of
 | Address | What is there |
 |---|---|
 | `/` | Version 2 of the application |
+| `/sax/` | Sax Player's Friend (added in P7) |
 | `/legacy/` | The first version of the page |
 | `/js/composer-tools.js` | The old script, unchanged, for pages that load it from this site |
 | `/js/`, `/css/`, `/svg/`, `/images/` | What the old page and the old script load, at the addresses they always had |
@@ -71,6 +72,7 @@ Merge `refactor-2026` into `master` and push. The merge replaces the workflow of
 ### 4. Check
 
 - The application at `/`: choose a key, add chords, play, switch to the piano.
+- The sax app at `/sax/`: enter notes on the keyboard, play, and with a MIDI keyboard turn on MIDI input and record a take.
 - `/legacy/` still works.
 - A page of yours that loads `js/composer-tools.js` from this site still works.
 - MIDI with a real device, which has not been tried yet (see the plan, section 3.5).
@@ -83,3 +85,4 @@ Revert the merge commit on `master` and push. The workflow of step 1 comes back 
 
 - **Files that only the old page needs.** `js/d3.min.js`, `js/jquery-3.1.1.min.js`, `js/uikit.js`, `js/Tone.min.js`, `js/mousetrap.min.js`, `js/d3-simple-slider.min.js`, `css/` and the three SVG files stay published as long as the old page does. Whether pages outside this site load any of them decides if they can go when `/legacy/` goes.
 - **When `/legacy/` goes.** The plan keeps it until the new application is accepted as its replacement.
+- **The old sax app.** It lives in its own repository and on its own page, and nothing here touches either. Whether that page stays, or points to `/sax/` on this site, is the owner's call.

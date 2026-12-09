@@ -5,7 +5,7 @@
  */
 
 import type { MidiNote } from '../../core/index.ts';
-import type { MidiAccess, MidiOutputPort } from '../midi/midi-ports.ts';
+import type { MidiAccess, MidiInputPort, MidiMessage, MidiOutputPort } from '../midi/midi-ports.ts';
 import type { Voices } from '../voice-sink.ts';
 
 // ---------------------------------------------------------------------------
@@ -192,6 +192,38 @@ export function createFakeMidiPort(
   };
 }
 
+/** An input port a test plays on. */
+export interface FakeMidiInput extends MidiInputPort {
+  state: 'connected' | 'disconnected';
+  /** Hands the bytes of a message to whoever listens, stamped with the given time. */
+  play(data: readonly number[] | null, timeStamp?: number): void;
+  /** How many listeners for messages the port has. */
+  readonly listenerCount: number;
+}
+
+export function createFakeMidiInput(id: string, name: string | null = `Keys ${id}`): FakeMidiInput {
+  const listeners = new Set<(message: MidiMessage) => void>();
+  return {
+    id,
+    name,
+    state: 'connected',
+    addEventListener(_type, listener): void {
+      listeners.add(listener);
+    },
+    removeEventListener(_type, listener): void {
+      listeners.delete(listener);
+    },
+    play(data: readonly number[] | null, timeStamp: number = 0): void {
+      for (const listener of [...listeners]) {
+        listener({ data, timeStamp });
+      }
+    },
+    get listenerCount(): number {
+      return listeners.size;
+    },
+  };
+}
+
 /** A MIDI access object with devices a test plugs in and pulls out. */
 export interface FakeMidiAccess {
   readonly access: MidiAccess;
@@ -202,6 +234,10 @@ export interface FakeMidiAccess {
   /** Pulls a device out and tells the listeners. Its port object stays, marked disconnected. */
   pullOut(id: string): void;
   port(id: string): FakeMidiPort;
+  /** Plugs an input device in (or back in) and tells the listeners. */
+  plugInInput(id: string, name?: string | null): FakeMidiInput;
+  /** Pulls an input device out and tells the listeners. Its port object stays, marked disconnected. */
+  pullOutInput(id: string): void;
   /** How many "statechange" listeners are registered. */
   readonly listenerCount: number;
 }
@@ -209,6 +245,7 @@ export interface FakeMidiAccess {
 export function createFakeMidiAccess(): FakeMidiAccess {
   const sent: SentMessage[] = [];
   const ports = new Map<string, FakeMidiPort>();
+  const inputs = new Map<string, FakeMidiInput>();
   const listeners = new Set<() => void>();
 
   function tellListeners(): void {
@@ -227,6 +264,13 @@ export function createFakeMidiAccess(): FakeMidiAccess {
 
   return {
     access: {
+      inputs: {
+        forEach(callback: (port: MidiInputPort) => void): void {
+          for (const each of inputs.values()) {
+            callback(each);
+          }
+        },
+      },
       outputs: {
         forEach(callback: (port: MidiOutputPort) => void): void {
           for (const each of ports.values()) {
@@ -258,6 +302,21 @@ export function createFakeMidiAccess(): FakeMidiAccess {
       tellListeners();
     },
     port,
+    plugInInput(id: string, name?: string | null): FakeMidiInput {
+      const plugged = inputs.get(id) ?? createFakeMidiInput(id, name);
+      plugged.state = 'connected';
+      inputs.set(id, plugged);
+      tellListeners();
+      return plugged;
+    },
+    pullOutInput(id: string): void {
+      const gone = inputs.get(id);
+      if (gone === undefined) {
+        throw new Error(`the test has no MIDI input "${id}"`);
+      }
+      gone.state = 'disconnected';
+      tellListeners();
+    },
     get listenerCount(): number {
       return listeners.size;
     },

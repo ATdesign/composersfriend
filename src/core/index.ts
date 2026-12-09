@@ -32,6 +32,14 @@ export {
   noteMarker,
   sameHighlight,
 } from './instruments/display.ts';
+export type { Fingering, FingeringChart } from './instruments/fingering.ts';
+export {
+  ALTO_SAXOPHONE,
+  fingeringOf,
+  fingeringRange,
+  soundingPitch,
+  writtenPitch,
+} from './instruments/fingering.ts';
 export type {
   Fretboard,
   FretInlay,

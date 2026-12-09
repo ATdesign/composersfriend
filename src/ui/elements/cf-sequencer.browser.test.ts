@@ -523,7 +523,7 @@ describe('<cf-sequencer>', () => {
       await click(part(dialog, '.apply'));
 
       expect(entries()).toEqual(['A min 1/2 3', 'E dom7 1/2 3 sus']);
-      expect(imports).toEqual([{ steps: 2, comments: ['Scale: A minor'] }]);
+      expect(imports).toEqual([{ steps: 2, parts: 1, comments: ['Scale: A minor'] }]);
       expect(allInside(sequencer, 'dialog')).toHaveLength(0);
     });
 

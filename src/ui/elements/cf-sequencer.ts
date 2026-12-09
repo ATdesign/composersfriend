@@ -3,6 +3,11 @@
  * as a timeline and as a row of cards, one per step, and has the controls to
  * play it, set the tempo, and move it in and out as text.
  *
+ * Three things are there only when a page asks for them, since not every
+ * sequence has a use for them: the controls for several parts (the "parts"
+ * attribute), a switch on every card that turns the step into a rest
+ * ("rests"), and a Record button (when the element is given a recorder).
+ *
  * The element is given a store, and a session to play through. Everything it
  * shows is drawn from the two on every change, and everything the user does
  * is a command to the store, so the element holds no copy of a step, of the
@@ -32,15 +37,20 @@ import {
   type Command,
   compile,
   formatFraction,
+  formatPartsText,
   formatSequenceText,
   type ParsedSequenceText,
   parseDuration,
+  parsePartsText,
   parseSequenceText,
   parseTempo,
+  type Recorder,
   type Session,
   type Step,
+  type StepDraft,
   type StepId,
   type Store,
+  sequenceLabel,
   type Unsubscribe,
 } from '../../core/index.ts';
 import {
@@ -68,8 +78,10 @@ export interface StepField<P> {
 
 /** What a "cf-sequence-import" event carries: what was imported, for a page that reads more from it. */
 export interface SequenceImportDetail {
-  /** How many steps the sequence has now. */
+  /** How many steps were imported, in all parts together. */
   readonly steps: number;
+  /** How many parts the text held. Always 1 for a sequencer without parts. */
+  readonly parts: number;
   /** The contents of the {* ... *} comments of the text. */
   readonly comments: readonly string[];
 }
@@ -82,6 +94,12 @@ interface DropPlace {
 
 type TextDialog = { readonly mode: 'export' } | { readonly mode: 'import'; readonly text: string };
 
+const TAKE_TOO_LONG = 'The take was too long to be written down, and was dropped.';
+
+function counted(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 export class CfSequencer<P = unknown> extends LitElement {
   static override properties: PropertyDeclarations = {
     store: { attribute: false },
@@ -89,8 +107,14 @@ export class CfSequencer<P = unknown> extends LitElement {
     fields: { attribute: false },
     labelOf: { attribute: false },
     comment: {},
+    parts: { type: Boolean },
+    rests: { type: Boolean },
+    recorder: { attribute: false },
+    recordBlocked: { attribute: 'record-blocked' },
+    clock: { attribute: false },
     dropPlace: { state: true },
     textDialog: { state: true },
+    notice: { state: true },
   };
 
   static override styles: CSSResultGroup = [
@@ -127,12 +151,42 @@ export class CfSequencer<P = unknown> extends LitElement {
       .controls {
         align-items: center;
         display: flex;
+        flex-wrap: wrap;
         gap: 6px;
         justify-content: center;
         margin-bottom: 8px;
       }
       .play[aria-pressed='true'] {
         border-color: var(--_accent);
+      }
+      .record[aria-pressed='true'] {
+        border-color: var(--cf-danger, #c00);
+        color: var(--cf-danger, #c00);
+      }
+      .notice,
+      .recording {
+        margin: 0 0 8px;
+        text-align: center;
+      }
+      .notice {
+        color: var(--cf-danger, #c00);
+      }
+      .take {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: center;
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+      .take li {
+        border: 1px dashed var(--_marker-line);
+        font-size: 0.85em;
+        padding: 2px 6px;
+      }
+      .take li.rest {
+        color: var(--_muted);
       }
       .tempo {
         width: 50px;
@@ -208,11 +262,16 @@ export class CfSequencer<P = unknown> extends LitElement {
       .name {
         font-size: 0.9em;
       }
-      .tie {
+      .tie,
+      .rest-switch {
         font-size: 0.8em;
       }
-      .tie[aria-pressed='true'] {
+      .tie[aria-pressed='true'],
+      .rest-switch[aria-pressed='true'] {
         border-color: var(--_marker-line);
+      }
+      .card.rest .name {
+        opacity: 0.45;
       }
       .tie.ignored {
         text-decoration: line-through;
@@ -281,10 +340,37 @@ export class CfSequencer<P = unknown> extends LitElement {
   declare labelOf: ((payload: P) => string) | null;
   /** A comment written at the start of exported text, e.g. "Scale: D major". */
   declare comment: string | null;
+  /**
+   * True to show the controls for parts: which one is shown, and adding,
+   * copying and removing one. Text then moves in and out with all the parts.
+   */
+  declare parts: boolean;
+  /** True to give every card a switch that turns its step into a rest. */
+  declare rests: boolean;
+  /**
+   * The recorder of the session. With one, the controls have a Record button,
+   * and a take is shown while it is played. It must be the recorder the
+   * session was created with.
+   */
+  declare recorder: Recorder<P> | null;
+  /**
+   * Why no take can be started just now, e.g. "Turn MIDI input on first". The
+   * Record button then shows this in place of starting one. Null when
+   * recording can start.
+   */
+  declare recordBlocked: string | null;
+  /**
+   * Reads the clock a take is timed on, in milliseconds. It has to be the
+   * clock of whatever feeds the recorder; that of performance.now() unless
+   * another is given, which is the clock of MIDI messages in a browser.
+   */
+  declare clock: () => number;
   /** Where a card that is being dragged would land. */
   declare dropPlace: DropPlace | null;
   /** The dialog for moving text in or out, while it is open. */
   declare textDialog: TextDialog | null;
+  /** Something the user has to be told about recording, or null. */
+  declare notice: string | null;
 
   /** The step that is being dragged. */
   #dragged: StepId | null = null;
@@ -297,8 +383,14 @@ export class CfSequencer<P = unknown> extends LitElement {
     this.fields = [];
     this.labelOf = null;
     this.comment = null;
+    this.parts = false;
+    this.rests = false;
+    this.recorder = null;
+    this.recordBlocked = null;
+    this.clock = () => performance.now();
     this.dropPlace = null;
     this.textDialog = null;
+    this.notice = null;
   }
 
   override connectedCallback(): void {
@@ -314,6 +406,10 @@ export class CfSequencer<P = unknown> extends LitElement {
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('store') || changed.has('session')) {
       this.#listen();
+    }
+    if (changed.has('recordBlocked') && this.recordBlocked === null) {
+      // What stood in the way is gone, and so is the reason to say so.
+      this.notice = null;
     }
   }
 
@@ -346,7 +442,7 @@ export class CfSequencer<P = unknown> extends LitElement {
     return store.dispatch(command).error === null;
   }
 
-  #label(store: Store<P>, step: Step<P>): string {
+  #label(store: Store<P>, step: Step<P> | StepDraft<P>): string {
     return (this.labelOf ?? store.config.kind.label)(step.payload);
   }
 
@@ -361,6 +457,24 @@ export class CfSequencer<P = unknown> extends LitElement {
     }
     // Drawn again in every case: text that is no tempo gives way to the tempo that is set.
     this.requestUpdate();
+  }
+
+  /**
+   * Starts a take, or ends the one that runs and keeps it. Where something
+   * stands in the way of a take, the user is told what.
+   */
+  #toggleRecord(session: Session): void {
+    if (this.recordBlocked !== null && session.getState().status !== 'recording') {
+      this.notice = this.recordBlocked;
+      return;
+    }
+    this.notice = null;
+    try {
+      session.toggleRecord(this.clock());
+    } catch {
+      // A take throws for one thing only: it is too long to be written down. It is gone then.
+      this.notice = TAKE_TOO_LONG;
+    }
   }
 
   #select(store: Store<P>, stepId: StepId): void {
@@ -465,14 +579,26 @@ export class CfSequencer<P = unknown> extends LitElement {
     this.textDialog = null;
   }
 
-  #import(store: Store<P>, read: ParsedSequenceText<P>): void {
-    if (read.drafts.length === 0) {
+  /** Reads text as this sequencer takes it in: as one sequence, or as parts when it has them. */
+  #read(store: Store<P>, text: string): readonly ParsedSequenceText<P>[] {
+    const kind = store.config.kind;
+    return this.parts ? parsePartsText(text, kind) : [parseSequenceText(text, kind)];
+  }
+
+  #import(store: Store<P>, read: readonly ParsedSequenceText<P>[]): void {
+    const steps = read.reduce((sum, part) => sum + part.drafts.length, 0);
+    if (steps === 0) {
       return;
     }
-    this.#dispatch(store, { type: 'replaceSteps', drafts: read.drafts });
+    this.#dispatch(
+      store,
+      this.parts
+        ? { type: 'replaceSequences', sequences: read.map((part) => ({ drafts: part.drafts })) }
+        : { type: 'replaceSteps', drafts: read.flatMap((part) => part.drafts) },
+    );
     this.dispatchEvent(
       new CustomEvent<SequenceImportDetail>('cf-sequence-import', {
-        detail: { steps: read.drafts.length, comments: read.comments },
+        detail: { steps, parts: read.length, comments: read.flatMap((part) => part.comments) },
         bubbles: true,
         composed: true,
       }),
@@ -490,20 +616,79 @@ export class CfSequencer<P = unknown> extends LitElement {
   // Drawing
   // -------------------------------------------------------------------------
 
+  #recordButton(session: Session | null, status: string | undefined): TemplateResult {
+    const recording = status === 'recording';
+    return html`
+      <button
+        class="plain record"
+        type="button"
+        aria-pressed=${recording}
+        ?disabled=${session === null || status === 'playing'}
+        @click=${() => session !== null && this.#toggleRecord(session)}
+      >
+        ${recording ? 'Stop recording' : 'Record'}
+      </button>
+    `;
+  }
+
+  #partControls(store: Store<P>): TemplateResult {
+    const state = store.getState();
+    return html`
+      <label>
+        Part:
+        <select
+          class="part"
+          .value=${live(state.activeSequenceId)}
+          @change=${(event: Event) =>
+            this.#dispatch(store, {
+              type: 'selectSequence',
+              sequenceId: (event.target as HTMLSelectElement).value,
+            })}
+        >
+          ${state.sequences.map(
+            (sequence, index) =>
+              html`<option value=${sequence.id} ?selected=${sequence.id === state.activeSequenceId}>
+                ${sequenceLabel(sequence, index)}
+              </option>`,
+          )}
+        </select>
+      </label>
+      <button class="plain add-part" type="button" @click=${() => this.#dispatch(store, { type: 'addSequence' })}>
+        Add
+      </button>
+      <button
+        class="plain duplicate-part"
+        type="button"
+        @click=${() => this.#dispatch(store, { type: 'duplicateSequence' })}
+      >
+        Duplicate
+      </button>
+      <button
+        class="plain remove-part"
+        type="button"
+        @click=${() => this.#dispatch(store, { type: 'removeSequence' })}
+      >
+        Remove
+      </button>
+    `;
+  }
+
   #controls(store: Store<P>): TemplateResult {
     const session = this.session;
-    const playing = session?.getState().status === 'playing';
+    const status = session?.getState().status;
+    const playing = status === 'playing';
     return html`
       <div class="controls">
         <button
           class="plain play"
           type="button"
           aria-pressed=${playing}
-          ?disabled=${session === null}
+          ?disabled=${session === null || status === 'recording'}
           @click=${() => session?.togglePlay()}
         >
           ${playing ? 'Stop' : 'Play'}
         </button>
+        ${this.recorder === null ? nothing : this.#recordButton(session, status)}
         <label>
           @
           <input
@@ -515,6 +700,7 @@ export class CfSequencer<P = unknown> extends LitElement {
           />
           bpm
         </label>
+        ${this.parts ? this.#partControls(store) : nothing}
         <button class="plain import" type="button" @click=${() => {
           this.textDialog = { mode: 'import', text: '' };
         }}>Import</button>
@@ -522,6 +708,36 @@ export class CfSequencer<P = unknown> extends LitElement {
           this.textDialog = { mode: 'export' };
         }}>Export</button>
       </div>
+      ${this.notice === null ? nothing : html`<p class="notice" role="alert">${this.notice}</p>`}
+    `;
+  }
+
+  /** The take that is being played, as the steps it would be written as if it ended now. */
+  #take(store: Store<P>): TemplateResult | typeof nothing {
+    const recorder = this.recorder;
+    const state = recorder?.getState();
+    if (recorder === null || state?.status !== 'recording') {
+      return nothing;
+    }
+    let drafts: readonly StepDraft<P>[] = [];
+    try {
+      drafts = recorder.takeSoFar(this.clock());
+    } catch {
+      // Too long to be written down: Stop will say so. Until then there is nothing to show.
+    }
+    return html`
+      <p class="recording" role="status">
+        Recording: ${counted(state.capturedNotes, 'note', 'notes')} so far.
+      </p>
+      <ol class="take" aria-label="The take so far">
+        ${drafts.map(
+          (draft) =>
+            html`<li class=${draft.rest === true ? 'rest' : ''}>
+              ${draft.rest === true ? 'rest' : this.#label(store, draft)}
+              ${draft.duration === undefined ? '' : formatFraction(draft.duration)}${draft.tie === true ? ' sus.' : ''}
+            </li>`,
+        )}
+      </ol>
     `;
   }
 
@@ -599,7 +815,9 @@ export class CfSequencer<P = unknown> extends LitElement {
     const select = (): void => this.#select(store, step.id);
     return html`
       <li
-        class="card ${marks.selected ? 'selected' : ''} ${marks.playing ? 'playing' : ''} ${drop}"
+        class="card ${marks.selected ? 'selected' : ''} ${marks.playing ? 'playing' : ''} ${
+          step.rest ? 'rest' : ''
+        } ${drop}"
         data-step=${step.id}
         @dragover=${(event: DragEvent) => this.#onDragOver(step.id, event)}
         @drop=${(event: DragEvent) => this.#onDrop(store, event)}
@@ -628,6 +846,19 @@ export class CfSequencer<P = unknown> extends LitElement {
           >
             sus.
           </button>
+          ${
+            this.rests
+              ? html`<button
+                  class="plain rest-switch"
+                  type="button"
+                  aria-pressed=${step.rest}
+                  title="Stay silent for the length of the step"
+                  @click=${() => this.#dispatch(store, { type: 'toggleRest', stepId: step.id })}
+                >
+                  rest
+                </button>`
+              : nothing
+          }
         </div>
         ${this.#stepper(
           'Length',
@@ -679,11 +910,12 @@ export class CfSequencer<P = unknown> extends LitElement {
     }
     const close = (): void => this.#closeDialog();
     if (open.mode === 'export') {
-      const text = formatSequenceText(
-        activeSequence(store.getState()).steps,
-        store.config.kind,
-        this.comment === null ? undefined : { comment: this.comment },
-      );
+      const state = store.getState();
+      const kind = store.config.kind;
+      const written = this.comment === null ? undefined : { comment: this.comment };
+      const text = this.parts
+        ? formatPartsText(state.sequences, kind, written)
+        : formatSequenceText(activeSequence(state).steps, kind, written);
       return html`
         <dialog class="export-dialog" @close=${close}>
           <h2>Copy and save this text</h2>
@@ -695,8 +927,10 @@ export class CfSequencer<P = unknown> extends LitElement {
         </dialog>
       `;
     }
-    const read = parseSequenceText(open.text, store.config.kind);
-    const count = read.drafts.length;
+    const read = this.#read(store, open.text);
+    const count = read.reduce((sum, part) => sum + part.drafts.length, 0);
+    const issues = read.flatMap((part) => part.issues);
+    const inParts = read.length > 1 ? ` in ${read.length} parts` : '';
     return html`
       <dialog class="import-dialog" @close=${close}>
         <h2>Paste the text of a sequence here</h2>
@@ -708,15 +942,20 @@ export class CfSequencer<P = unknown> extends LitElement {
           }}
         ></textarea>
         ${
-          read.issues.length === 0
+          issues.length === 0
             ? nothing
             : html`<ul class="issues">
-                ${read.issues.map((issue) => html`<li>“${issue.text}”: ${issue.message}</li>`)}
+                ${issues.map(
+                  (issue) =>
+                    html`<li>
+                      ${read.length > 1 ? `Part ${issue.partIndex + 1}, ` : ''}“${issue.text}”: ${issue.message}
+                    </li>`,
+                )}
               </ul>`
         }
         <div class="dialog-actions">
           <button class="apply" type="button" ?disabled=${count === 0} @click=${() => this.#import(store, read)}>
-            ${count === 0 ? 'Nothing to import' : `Import ${count} ${count === 1 ? 'step' : 'steps'}`}
+            ${count === 0 ? 'Nothing to import' : `Import ${counted(count, 'step', 'steps')}${inParts}`}
           </button>
           <button class="close" type="button" @click=${close}>Cancel</button>
         </div>
@@ -756,7 +995,7 @@ export class CfSequencer<P = unknown> extends LitElement {
               )}
             </ol>`
       }
-      ${this.#dialog(store)}
+      ${this.#take(store)} ${this.#dialog(store)}
     `;
   }
 }

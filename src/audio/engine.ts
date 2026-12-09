@@ -1,6 +1,7 @@
 /**
  * Everything a page needs to be heard, wired together: a transport on the
- * audio clock, the page's own sound, and MIDI output.
+ * audio clock, the page's own sound, and MIDI output. MIDI input comes with
+ * it, since it is asked of the browser in the same way.
  *
  * The engine owns no browser object. What it needs from the browser and from
  * the audio library comes in as ports (see AudioEnginePorts), so it can be
@@ -12,6 +13,7 @@
  */
 
 import { createLookAheadTransport, type NoteSink, type TransportPort } from '../core/index.ts';
+import { createMidiInput, type MidiInput } from './midi/midi-input.ts';
 import { createMidiOutput, type MidiOutput, type MidiOutputOptions } from './midi/midi-output.ts';
 import { createSoundOutput, type Instrument, type SoundOutput } from './sound-output.ts';
 
@@ -38,7 +40,14 @@ export interface AudioEnginePorts<Id extends string> {
   readonly initialInstrument: Id;
   readonly midi: Pick<
     MidiOutputOptions,
-    'requestAccess' | 'toMidiTime' | 'nowMs' | 'after' | 'slowAfterMs' | 'channel' | 'velocity'
+    | 'requestAccess'
+    | 'toMidiTime'
+    | 'nowMs'
+    | 'after'
+    | 'slowAfterMs'
+    | 'channel'
+    | 'velocity'
+    | 'program'
   >;
 }
 
@@ -49,6 +58,8 @@ export interface AudioEngine<Id extends string> {
   readonly sinks: readonly NoteSink[];
   readonly sound: SoundOutput<Id>;
   readonly midi: MidiOutput;
+  /** The keys played on a MIDI device, for a page that takes notes in. Off until it is turned on. */
+  readonly midiInput: MidiInput;
   /**
    * Starts the audio output. Call it from the click or key press that first
    * asks for sound; calling it again does no harm.
@@ -78,6 +89,12 @@ export function createAudioEngine<Id extends string>(ports: AudioEnginePorts<Id>
     reachSeconds,
   });
   const midi = createMidiOutput({ ...ports.midi, reachMs: reachSeconds * 1000 });
+  const midiInput = createMidiInput({
+    requestAccess: ports.midi.requestAccess,
+    after: ports.midi.after,
+    nowMs: ports.midi.nowMs,
+    ...(ports.midi.slowAfterMs === undefined ? {} : { slowAfterMs: ports.midi.slowAfterMs }),
+  });
 
   let disposed = false;
   let framesRunning = false;
@@ -146,6 +163,7 @@ export function createAudioEngine<Id extends string>(ports: AudioEnginePorts<Id>
     sinks: [sound.sink, midi.sink],
     sound,
     midi,
+    midiInput,
 
     start(): Promise<void> {
       return ports.resume();
@@ -161,6 +179,7 @@ export function createAudioEngine<Id extends string>(ports: AudioEnginePorts<Id>
       clocked.stop();
       sound.dispose();
       midi.dispose();
+      midiInput.dispose();
     },
   };
 }
