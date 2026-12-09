@@ -1,4 +1,13 @@
+import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+
+/**
+ * The browser the widget tests run in. They drive a browser that is already
+ * installed, so nothing has to be downloaded: Edge on Windows, Chrome
+ * elsewhere. CF_BROWSER_CHANNEL names another one.
+ */
+const browserChannel =
+  process.env.CF_BROWSER_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
 
 export default defineConfig({
   test: {
@@ -19,6 +28,27 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'ui',
+          environment: 'node',
+          include: ['src/ui/**/*.test.ts'],
+          exclude: ['src/ui/**/*.browser.test.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'ui-browser',
+          include: ['src/ui/**/*.browser.test.ts'],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({ launchOptions: { channel: browserChannel } }),
+            instances: [{ browser: 'chromium' }],
+            screenshotFailures: false,
+          },
+        },
+      },
+      {
+        test: {
           name: 'legacy',
           environment: 'node',
           include: ['tests/legacy/**/*.test.ts'],
@@ -27,12 +57,13 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      include: ['src/core/**/*.ts', 'src/audio/**/*.ts'],
+      include: ['src/core/**/*.ts', 'src/audio/**/*.ts', 'src/ui/**/*.ts'],
       // The last three need a browser or Tone.js: they are checked on the audio check page.
       exclude: [
         'src/**/*.test.ts',
         'src/core/testing/**',
         'src/audio/testing/**',
+        'src/ui/testing/**',
         'src/audio/index.ts',
         'src/audio/browser.ts',
         'src/audio/tone/**',
@@ -40,6 +71,7 @@ export default defineConfig({
       thresholds: {
         'src/core/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
         'src/audio/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
+        'src/ui/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
       },
     },
   },

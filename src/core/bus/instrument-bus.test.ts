@@ -52,6 +52,111 @@ describe('createInstrumentBus', () => {
   });
 });
 
+describe('the scale of the bus', () => {
+  function scaleNames(bus: InstrumentBus): string | null {
+    const scale = bus.scale.get();
+    return scale === null ? null : scale.notes.map(formatSpelledPitch).join(' ');
+  }
+
+  it('is null until a key is chosen, and the pentatonic switch starts off', () => {
+    const bus = createInstrumentBus();
+
+    expect(bus.scale.get()).toBeNull();
+    expect(bus.pentatonic.get()).toBe(false);
+    expect(bus.highlights.get('scale')).toBeNull();
+  });
+
+  it('is the major or natural minor scale of the chosen key', () => {
+    const bus = createInstrumentBus();
+
+    bus.key.set(keyNamed('D major'));
+    expect(scaleNames(bus)).toBe('D E F# G A B C#');
+
+    bus.key.set(keyNamed('B minor'));
+    expect(scaleNames(bus)).toBe('B C# D E F# G A');
+  });
+
+  it('is the pentatonic scale of the key while the switch is on', () => {
+    const bus = createInstrumentBus();
+    bus.key.set(keyNamed('D major'));
+
+    bus.pentatonic.set(true);
+    expect(scaleNames(bus)).toBe('D E F# A B');
+    expect(bus.scale.get()?.type.degrees).toEqual([1, 2, 3, 5, 6]);
+
+    bus.key.set(keyNamed('B minor'));
+    expect(scaleNames(bus)).toBe('B D E F# A');
+
+    bus.pentatonic.set(false);
+    expect(scaleNames(bus)).toBe('B C# D E F# G A');
+  });
+
+  it('puts the scale on the scale layer, the tonic as its root, and takes it off with the key', () => {
+    const bus = createInstrumentBus();
+
+    bus.key.set(keyNamed('Eb major'));
+    expect(bus.highlights.get('scale')).toEqual({
+      pitchClasses: [3, 5, 7, 8, 10, 0, 2],
+      root: 3,
+    });
+
+    bus.pentatonic.set(true);
+    expect(bus.highlights.get('scale')).toEqual({ pitchClasses: [3, 5, 7, 10, 0], root: 3 });
+
+    bus.key.set(null);
+    expect(bus.scale.get()).toBeNull();
+    expect(bus.highlights.get('scale')).toBeNull();
+  });
+
+  it('leaves the key and the way notes are written alone when the switch changes', () => {
+    const bus = createInstrumentBus();
+    bus.key.set(keyNamed('F major'));
+    const keysHeard: (Key | null)[] = [];
+    bus.key.subscribe((key) => keysHeard.push(key));
+    const spelling = bus.display.get().spelling;
+
+    bus.pentatonic.set(true);
+
+    expect(keysHeard).toEqual([]);
+    expect(bus.display.get().spelling).toBe(spelling);
+  });
+
+  it('tells its listeners once per change, and not when the same scale is chosen again', () => {
+    const bus = createInstrumentBus();
+    const heard: (string | null)[] = [];
+    bus.scale.subscribe((scale) => heard.push(scale === null ? null : scale.type.name));
+
+    bus.pentatonic.set(true);
+    bus.key.set(keyNamed('A minor'));
+    bus.key.set(keyNamed('A minor'));
+    bus.pentatonic.set(false);
+    bus.key.set(null);
+
+    expect(heard).toEqual(['minor pentatonic', 'minor', null]);
+  });
+
+  it('changes the display once when a key is chosen, although spelling and highlight both change', () => {
+    const bus = createInstrumentBus();
+    const heard = listenTo(bus);
+
+    bus.key.set(keyNamed('Bb major'));
+
+    expect(heard).toHaveLength(1);
+    expect(names(heard[0]?.spelling ?? [])).toBe('C Db D Eb E F Gb G Ab A Bb B');
+    expect(heard[0]?.highlight?.root).toBe(10);
+  });
+
+  it('lets a page put a scale of its own on the layer while no key is chosen', () => {
+    const bus = createInstrumentBus();
+    const dorian = scaleOf(keyNamed('D minor').tonic, 'dorian');
+
+    bus.highlights.set('scale', dorian === null ? null : highlightOfScale(dorian));
+    bus.pentatonic.set(true);
+
+    expect(bus.highlights.get('scale')?.pitchClasses).toEqual([2, 4, 5, 7, 9, 11, 0]);
+  });
+});
+
 describe('the display of the bus', () => {
   it('follows the highlight that is shown', () => {
     const bus = createInstrumentBus();

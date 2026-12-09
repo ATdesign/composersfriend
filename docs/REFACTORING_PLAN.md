@@ -56,7 +56,7 @@ Not built yet:
 
 1. **The copyright line of the licence file.** MIT needs a year and the name of the copyright holder.
 2. **What else outside pages take from this site.** The old script needs D3, Tone.js and the other vendored libraries, and fetches the three SVG files. Whether outside pages load those from this site decides which of them must stay served after cut-over. To settle before P6.
-3. **The key signature in pentatonic mode.** The old staff shows one accidental fewer when the pentatonic scale is switched on (audit entry THY-04). The core gives the signature of the key whatever scale is shown, which is how notation works; if the old display was wanted, the widget can count the accidentals of the shown notes instead. To settle in P5, when the staff is drawn.
+3. **The key signature in pentatonic mode.** The old staff shows one accidental fewer when the pentatonic scale is switched on (audit entry THY-04). The core gives the signature of the key whatever scale is shown, which is how notation works. The staff built in P5 does the same: A major keeps its three sharps in pentatonic mode. If the old display was wanted, the change is one function in `src/ui/geometry/circle-geometry.ts`. Still the owner's call.
 
 ## 3. Target architecture
 
@@ -76,7 +76,10 @@ src/
     midi/        Web MIDI: the list of outputs, the sink, the messages
     tone/        the one file that talks to Tone.js
     testing/     stand-ins for voices, MIDI ports, the clock and timers
-  ui/            Lit custom elements, SVG drawn by code               (P5)
+  ui/            Lit custom elements, SVG drawn by code
+    geometry/    where everything of each drawing lies: pure code and tables
+    elements/    the five elements
+    testing/     helpers for the tests that run in a browser
   app/           Composer's Friend, the demo application              (P6)
   sax/           Sax Player's Friend                                  (P7)
 tests/
@@ -87,12 +90,13 @@ dev/             pages for checking by ear and by measurement (`npm run dev`)
 
 Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `sax` import all three.
 
-Five mechanisms enforce this, so it cannot erode quietly:
+Six mechanisms enforce this, so it cannot erode quietly:
 
 - `core` is compiled without the DOM type library, so `document`, `window`, `setTimeout` and `console` are compile errors there.
 - A lint rule bans the same globals in `core`.
 - A lint rule allows `tonal` to be imported by one file only, `src/core/theory/tonal-adapter.ts`.
 - A lint rule allows `tone` to be imported by one file only, `src/audio/tone/tone-adapter.ts`.
+- A lint rule allows `lit` to be imported in `src/ui` only.
 - In `audio`, a lint rule allows the browser's globals in `browser.ts` and the Tone adapter only. Everything else takes what it needs as a port, and is tested without a browser.
 
 ### 3.2 Open ends
@@ -102,7 +106,9 @@ Each row is a seam that exists so a feature can be added without touching the re
 | To add | What you write | Nothing else changes because |
 |---|---|---|
 | A scale, chord type or tuning | A row in a data table | Theory functions read the tables |
-| An instrument (ukulele, sax fingering chart) | A model (pitch to position) and a view | Views listen to the bus; they do not know each other |
+| An instrument (ukulele, sax fingering chart) | A model (pitch to position), its geometry and an element | Elements listen to the bus; they do not know each other |
+| A page without a script of its own | Tags with the same `bus="name"` attribute | Elements with one name share a bus; an element without a name works alone |
+| Another look | `--cf-*` CSS variables on any ancestor | Every colour and font of an element reads one of them |
 | A new kind of step (drum hit, arpeggio pattern) | A `StepKind`: pitches, equality, label, text form | The store, compiler and player are generic over the payload |
 | A sound output (sampler, MIDI file writer) | A `NoteSink` | The player fans out to any number of sinks |
 | An instrument for the page's own sound | An `Instrument`: how to make its voices, and what to fetch first | The sound output queues, switches and silences; it does not know what a voice is |
@@ -147,6 +153,7 @@ Built in P3. Source: `src/core/instruments/` and `src/core/bus/`.
 - **Highlights in layers.** The chosen scale, the chord in the chord builder, the selected step and what is playing each have a layer. The instruments show the topmost layer that holds something, so taking one away brings back the one beneath.
 - **One pick set.** A click toggles a note in a set that all instruments draw, so they cannot disagree, also after a retune.
 - **The bus.** It holds the key, the layers and the picks, and offers them to the instruments as one value. No widget holds a reference to another; a page with one fretboard and nothing else works like the full app.
+- **The scale of the key** (added in P5). The bus also holds the pentatonic switch and the scale that is shown: the major or natural minor scale of the chosen key, or its pentatonic scale. It keeps the scale layer on that scale itself, so no widget has to.
 - **Links to the sequencer.** Two small functions keep the selection layer on the selected step and the playhead layer on the step that is playing.
 
 | Legacy behaviour | New behaviour |
@@ -198,6 +205,39 @@ Measured with real sound on the check page on 2026-12-09, in the built-in browse
 - No MIDI request was made before the checkbox was ticked, and one when it was.
 
 Not verified: MIDI on a real device (that browser refuses MIDI access, so only the "refused" path ran in a browser); playback while the tab is hidden; Firefox and Safari. Not built: MIDI input (P7), and a setting for a device's own latency.
+
+### 3.6 Widgets
+
+Built in P5. Source: `src/ui/`. Page with every element on it: `dev/widgets.html`, served by `npm run dev`.
+
+- **Five elements:** `<cf-keyboard>`, `<cf-fretboard>`, `<cf-circle-of-fifths>`, `<cf-progression-map>` and `<cf-chord-builder>`. Each is a Lit element with its own shadow root.
+- **Thin by construction.** An element holds no state about notes, keys or scales: it draws from the bus on every change and writes clicks back to it. Where everything lies is worked out by pure functions in `src/ui/geometry/`, which are tested without a browser.
+- **Drawn by code.** No SVG file is fetched. The circle, the staves, the signature, the fretboard and the keyboard come from rules; the two progression charts, the two clefs and the three accidentals, which follow no rule, are tables copied from the old drawings by a script.
+- **Connected by name.** Elements with the same `bus` attribute share a bus, so a page of plain HTML wires them without a script. A script may assign a bus object instead. An element with neither has a bus of its own and works alone.
+- **Sized by CSS.** Every drawing has fixed units and scales to the width of its element, so an element needs no size of its own and is exactly as high as its drawing.
+- **Themed by CSS variables.** `src/ui/theme.ts` lists the `--cf-*` names. A bass board is `variant="bass"`.
+- **What they announce.** `cf-key-change`, `cf-pentatonic-change`, `cf-chord-pick`, `cf-chord-change`, `cf-chord-add`, `cf-pick` and `cf-range-change`. A chord is announced in the text form the sequencer reads, so P6 can pass it straight on.
+- **Usable from the keyboard** where it is cheap: the keys of the circle, the boxes of the chart, the buttons of the chord builder and the two slider handles take focus, Enter, the space bar and the arrow keys. The single notes of the instruments are mouse and touch only, as before.
+
+| Legacy behaviour | New behaviour |
+|---|---|
+| Three SVG files are fetched; a failed request leaves a dead widget | Nothing is fetched |
+| The progression chart only works in the container with its fixed id | Any number of charts, anywhere |
+| A second keyboard takes over the clicks of the first | Each element listens inside its own shadow root |
+| A widget is not ready until its SVG has arrived; early calls are lost | Properties set before the first drawing are drawn by it |
+| Sizes are read once from the container's CSS in pixels | The drawing scales with its element |
+| The fretboard drawing is twice as high as its container and swallows clicks below it | The element is as high as its drawing |
+| String shadows are never drawn | Drawn |
+| The D string of a guitar is drawn as plain wire | Wound, as it is |
+| Arrow keys move a slider handle but not the range of frets | Handle and range are drawn from the same two numbers |
+| The chord builder finds the clicked chord by its position in a table | Each button carries its own chord type |
+| Notes are written "F#" and "Bb" | With the signs of music, "F♯" and "B♭" |
+| Only the small square on a piano key takes a click | The whole key does |
+| The boxes of the chart are empty until a key is chosen | They show the degrees as roman numerals |
+
+Compared with the old page side by side in a browser on 2026-12-09: the layout of all five drawings matches (positions on the circle within 0.7 of a unit of 119, signature signs within a quarter of a staff step, arrow tips within 0.6 of 600). The typeface of the circle differs: the old drawing holds the outlines of its letters, the new one writes text in a serif font of the system.
+
+Not built: the sequencer view (cards, timeline, drag to reorder), which is P6; the script-tag bundle, which needs the P6 build, so "works from a script tag" is shown with a module import for now; fret-range attributes and the like are not reflected back to HTML attributes.
 
 ## 4. The sequencer core
 
@@ -286,7 +326,7 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 | **P2 Sequencer core** | Section 4 | M | Tie rules, state machine and text formats are covered by unit, property and parity tests. *Done, including the three additions decided on 2026-12-09: preview, the take view while recording, and part labels by position.* |
 | **P3 Instruments and bus** | Fretboard and keyboard models (pitch at string and fret, key layout, position range as fret indices), typed signals for picks, highlights and playhead | M | Models are tested without a DOM; a highlight set and a pick set fully describe what a view must draw. *Done on 2026-12-09: section 3.4.* |
 | **P4 Audio and MIDI** | A transport on the audio clock, synth and sampled-piano sinks through Tone.js 15 (the piano from the Salamander mp3 set, loaded on demand), Web MIDI output with opt-in start, a notice when the browser is slow, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load. *Done on 2026-12-09: section 3.5. MIDI has not been played on a real device.* |
-| **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings |
+| **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings. *Done on 2026-12-09: section 3.6. "From a script tag" waits for the P6 bundle; the elements work alone from a module import.* |
 | **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8) |
 | **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code |
 
@@ -305,10 +345,11 @@ P3 and P4 are independent of each other and can run in parallel after P2. P5 nee
 | Transports | One contract test, run against the hand-cranked and the look-ahead transport | Vitest |
 | Audio | Unit tests against stand-ins for voices, MIDI ports, the clock and timers | Vitest, Node, no browser |
 | Audio | Real sound: a page that taps what goes to the speakers and every call the sinks receive | `dev/audio-check.html` in a browser, by ear or by script |
-| Widgets | A few smoke tests per element in a real browser | Playwright |
+| Widgets | The geometry of each drawing, against numbers measured on the old drawings | Vitest, Node, no browser |
+| Widgets | Each element in a real browser: what it draws, what a click does, two instances side by side | Vitest browser mode, with Playwright driving an installed browser (Edge on Windows, Chrome elsewhere) |
 | App | End-to-end check of the built site, and of a plain page that loads only the script-tag bundle | Playwright |
 
-Coverage thresholds apply to `src/core` and `src/audio` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
+Coverage thresholds apply to `src/core`, `src/audio` and `src/ui` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
 
 ## 8. Build and deployment
 
@@ -325,8 +366,9 @@ Coverage thresholds apply to `src/core` and `src/audio` (95% statements, 90% bra
 
 | Risk | Containment |
 |---|---|
-| Shadow DOM changes how the widgets are themed | Theme through `--cf-*` CSS variables; variants become attributes. Decide the variable names once, in P5, before the first widget ships |
-| Component tests need a real browser | Keep logic in `core`; only a few smoke tests per widget run in a browser |
+| Shadow DOM changes how the widgets are themed | Closed in P5: the `--cf-*` names are fixed in `src/ui/theme.ts`, and the bass board is an attribute |
+| Component tests need a real browser | Closed in P5: logic is in `core` and in geometry functions; the element tests run in an installed browser in about two seconds. CI needs Chrome on the runner, which GitHub's Ubuntu image has; unverified until the branch is pushed |
+| The widgets load the Fira Sans font only if the page provides it | The font stack falls back to the system's sans-serif. The app decides in P6 whether to bundle the font |
 | TypeScript 7 is new and ships no programmatic API | Only the `tsc` command is used. The configuration is valid for TypeScript 6 as well |
 | Tone.js 15 changes calls the old code relies on (`PolySynth` arguments, `toMaster`) | Closed in P4: one adapter file of about 150 lines talks to Tone 15.1.22, and it was checked with real sound |
 | A MIDI driver stalls the browser while listing devices (seen with a Bluetooth LE driver on Windows) | Page code cannot fix this; it avoids it: MIDI is requested only when the user turns it on, and an answer that takes more than five seconds is reported as slow |
@@ -341,4 +383,4 @@ Coverage thresholds apply to `src/core` and `src/audio` (95% statements, 90% bra
 
 ## 10. Sources
 
-Versions were read from the npm registry on 2026-12-09. TypeScript 7.0.2, Vitest 5.1.2, fast-check 4.11.0, Biome 2.6.10, tonal 6.19.1, Tone.js 15.1.22 and Vite 8.4.2 are installed and running in this branch. Vite is used as the development server only; the build is set up in P6. What section 3.5 says about Tone's Transport was read from the source of Tone.js 15.1.22. The view-layer, toolchain and library comparisons rest on documentation and the registry; no candidate framework was run.
+Versions were read from the npm registry on 2026-12-09. TypeScript 7.0.2, Vitest 5.1.2, fast-check 4.11.0, Biome 2.6.10, tonal 6.19.1, Tone.js 15.1.22, Vite 8.4.2, Lit 3.3.3 and Playwright 1.65.2 are installed and running in this branch. Vite is used as the development server only; the build is set up in P6. What section 3.5 says about Tone's Transport was read from the source of Tone.js 15.1.22. The view-layer, toolchain and library comparisons rest on documentation and the registry; no candidate framework was run.

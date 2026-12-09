@@ -213,8 +213,12 @@ describe('the public surface of the core', () => {
       .map((marker) => core.formatSpelledPitch(marker.name));
     expect([...new Set(litKeys)].sort()).toEqual(['Ab', 'C', 'Eb']);
 
+    // Once nothing plays, the scale of the key shows again from beneath.
     player.stop();
-    expect(bus.display.get().highlight).toBeNull();
+    expect(bus.display.get().highlight).toEqual({
+      pitchClasses: [8, 10, 0, 1, 3, 5, 7],
+      root: 8,
+    });
   });
 
   it('wires theory into the sequencer: the chords of a key, as the key writes them, are read as chords', () => {

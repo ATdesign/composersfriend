@@ -946,5 +946,6 @@ describe('applyCommand against a model', () => {
       }),
       { numRuns: 200 },
     );
-  });
+    // Two hundred runs of up to fifty commands each: seconds, and more with coverage switched on.
+  }, 30_000);
 });

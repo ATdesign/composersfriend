@@ -10,5 +10,6 @@
     "src/audio/testing/**/*.ts",
     "tests/**/*.ts",
     "*.config.ts"
-  ]
+  ],
+  "exclude": ["src/ui/**"]
 }

@@ -27,4 +27,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run check
+      # The widget tests run in a browser: they drive the Chrome that the
+      # runner image already has (see browserChannel in vitest.config.ts).
       - run: npm run test:coverage

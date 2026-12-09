@@ -3,6 +3,8 @@
   "references": [
     { "path": "./tsconfig.core.json" },
     { "path": "./tsconfig.audio.json" },
+    { "path": "./tsconfig.ui.json" },
+    { "path": "./tsconfig.ui-test.json" },
     { "path": "./tsconfig.dev.json" },
     { "path": "./tsconfig.node.json" }
   ]

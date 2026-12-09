@@ -1,15 +1,38 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "includes": ["src/**", "tests/**", "dev/**", "*.json", "*.ts", "!tests/legacy/__golden__"]
   },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100, "lineEnding": "lf" },
-  "javascript": { "formatter": { "quoteStyle": "single" } },
-  "linter": { "rules": { "preset": "recommended" } },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended"
+    }
+  },
   "overrides": [
     {
-      "includes": ["src/**", "tests/**", "!src/core/theory/tonal-adapter.ts"],
+      "includes": [
+        "src/**",
+        "tests/**",
+        "!src/ui/**",
+        "!src/core/theory/tonal-adapter.ts",
+        "!src/audio/tone/tone-adapter.ts"
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -17,7 +40,9 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "tonal": "tonal is wrapped: import from src/core/theory, only tonal-adapter.ts talks to it"
+                  "tonal": "tonal is wrapped: import from src/core/theory, only tonal-adapter.ts talks to it",
+                  "tone": "Tone.js is wrapped: only src/audio/tone/tone-adapter.ts talks to it",
+                  "lit": "Lit belongs to the view layer: only src/ui imports it"
                 }
               }
             }
@@ -26,7 +51,7 @@
       }
     },
     {
-      "includes": ["src/**", "tests/**", "!src/audio/tone/tone-adapter.ts"],
+      "includes": ["src/ui/**"],
       "linter": {
         "rules": {
           "style": {
@@ -34,7 +59,44 @@
               "level": "error",
               "options": {
                 "paths": {
+                  "tonal": "tonal is wrapped: import from src/core/theory, only tonal-adapter.ts talks to it",
                   "tone": "Tone.js is wrapped: only src/audio/tone/tone-adapter.ts talks to it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/core/theory/tonal-adapter.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "tone": "Tone.js is wrapped: only src/audio/tone/tone-adapter.ts talks to it",
+                  "lit": "Lit belongs to the view layer: only src/ui imports it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/audio/tone/tone-adapter.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "tonal": "tonal is wrapped: import from src/core/theory, only tonal-adapter.ts talks to it",
+                  "lit": "Lit belongs to the view layer: only src/ui imports it"
                 }
               }
             }

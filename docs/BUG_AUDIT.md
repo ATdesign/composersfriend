@@ -372,6 +372,8 @@ Calling get_duration_in_seconds directly with arbitrary text executes it as code
 
 ## Widgets and bus signalling
 
+Status on 2026-12-09, after phase P5: the ten entries assigned to P5 are resolved in the elements of `src/ui`, each with the test or the design its entry asks for: UI-02, UI-04, UI-06, UI-07, UI-11, UI-15, UI-16, UI-17, UI-19 and UI-21. The tests run in a real browser (`src/ui/**/*.browser.test.ts`) and, for the geometry, in Node. Three notes. For UI-17 the case "first shown inside a hidden parent" is tested for the keyboard only; the other elements size themselves by the same rule. For THY-03 the progression chart and the chord builder now write chords as the key writes them; the cards of the player follow in P6. For THY-04 the staff keeps the signature of the key in pentatonic mode, which is still the owner's call.
+
 Status on 2026-12-09, after phase P3: the ten entries assigned to P3 are resolved in the models and the bus, with the tests each entry asks for in `src/core/instruments` and `src/core/bus`: UI-01, UI-03, UI-05, UI-09, UI-10, UI-12, UI-13, UI-14, UI-18 and UI-20. Two notes. For UI-13 the end note of a keyboard range is now included, so "C1-C1" is a keyboard of one key and no range is empty; a range that runs downwards or leaves the MIDI notes is turned down with a reason. For UI-05 the range the app shows is still to be chosen, in P6. The widgets themselves are built in P5; until a view draws from these models, the fixes are proven by tests only.
 
 | Id | Severity | Reach | Defect | Fixed in | How |
