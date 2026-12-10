@@ -209,6 +209,7 @@ export type {
 } from './sequencer/types.ts';
 
 // Theory: keys, scales, how notes are written, the chords of a key, tunings
+export { chordNotes } from './theory/chord-notes.ts';
 export type { DiatonicChord, DiatonicChordSize } from './theory/diatonic.ts';
 export { diatonicChords } from './theory/diatonic.ts';
 export type { KeyMode } from './theory/key-degrees.ts';

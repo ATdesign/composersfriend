@@ -12,7 +12,7 @@ Version 2 is a rewrite in TypeScript: a library in three layers and three applic
 |---|---|
 | `src/core` | Music theory, the sequencer, instrument models and the bus between widgets. No page, no sound. |
 | `src/audio` | Sound and MIDI for the sequencer, through Tone.js and the browser's Web MIDI. |
-| `src/ui` | The widgets as custom elements: `<cf-fretboard>`, `<cf-keyboard>`, `<cf-circle-of-fifths>`, `<cf-progression-map>`, `<cf-chord-builder>`, `<cf-sequencer>`, `<cf-fingering-chart>`, `<cf-staff-note>`. |
+| `src/ui` | The widgets as custom elements: `<cf-fretboard>`, `<cf-keyboard>`, `<cf-circle-of-fifths>`, `<cf-progression-map>`, `<cf-chord-builder>`, `<cf-sequencer>`, `<cf-fingering-chart>`, `<cf-staff-note>`, `<cf-staff-chord>`. |
 | `src/app` | Composer's Friend, `<cf-app>`, and the page parts all applications share. |
 | `src/wind`, `sax`, `flute` | The page of a wind instrument: a note sequencer with fingering charts. Sax Player's Friend, `<sf-app>`, and Flute Player's Friend, `<ff-app>`, are that page for the alto saxophone and for the concert flute. |
 | `legacy`, `js`, `css`, `svg` | The first version of the page and what it loads. `js/composer-tools.js` stays at its address for pages that load it from this site. |

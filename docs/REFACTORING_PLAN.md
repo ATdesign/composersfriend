@@ -353,6 +353,22 @@ Checked in a browser on 2026-12-10: the flute page and the sax page on the dev s
 
 Not verified: the chart by a flautist on a flute; the page with a real MIDI keyboard; the program change (73, the flute of General MIDI) on a real device. Not built: the low B of a flute with a B foot and the notes above C7, where published charts differ among themselves; the other ways to finger B flat, and trill fingerings; the piccolo and the other flutes.
 
+### 3.10 Chords on a staff
+
+Built on 2026-12-10. Source: `src/core/theory/chord-notes.ts`, `src/ui/geometry/staff-chord-geometry.ts`, `src/ui/elements/cf-staff-chord.ts`. Every chord card of Composer's Friend now shows its chord in notation, as every note card of the wind pages shows its note.
+
+- **`<cf-staff-chord root="Bb" quality="maj7" octave="3" length="1/2">`** writes one chord, or a rest, with its length. It is put on the cards through the same hook the wind pages use for their notes (`cardPicture` of `<cf-sequencer>`).
+- **A grand staff.** Chords live around middle C and below it: a new chord starts in octave 3, which on a treble staff alone would hang on four ledger lines. So the chord staff has the treble and the bass staff, drawn close with only middle C between them. Every note then has one place on one ladder of lines and spaces, and a chord that reaches across both staves needs no special case.
+- **Every tone on its own letter.** The chord table says how far each tone lies above the root in semitones, which is all sound needs. `chordNotes` says which interval each distance is, and writes the tone on the letter that interval asks for, counted from the root as the root is named: the third of C sharp major is E sharp, the seventh of C diminished seven is B double flat. A chord so keeps its shape on the staff, thirds on thirds, on any root. A test holds the written notes against the sounding ones for all 24 qualities on every root.
+- **The root is written as the card names it**, which is as the key on the bus spells it. The black key between A and B gives "A♯ maj" with A sharp, C double sharp and E sharp in C major, and "B♭ maj" with B flat, D and F in F major.
+- **How a chord is laid out**, by the usual rules of notation: all heads on one stem, which points away from the note farthest from the middle line of the staff the chord mostly lies on; of two notes a second apart the upper stands right of the stem and the lower left; sharps and flats stand in columns before the heads, placed from the outside in (the top note's sign nearest, then the bottom note's, the ones between further left), so that no two touch; a dotted chord has a dot for each note, each in a space of its own.
+- **One frame for all cards.** The page tells every staff the lowest and the highest note of the whole sequence, so all cards are one size, and the frame grows only when a chord goes beyond the two staves. A staff used alone makes room for its own chord.
+- **The chord player is as wide as the page now**, so that four cards with a staff stand in a row, as on the wind pages.
+
+Checked in a browser on 2026-12-10 on the dev server: chords of several kinds side by side on their cards and enlarged (a triad, sharps in columns, flats and a double flat, a thirteenth across both staves, seconds on both sides of the stem, flags, dots, whole notes).
+
+Not verified: by a second reader. The layout rules were checked against engraving practice by the author only; the tests hold what was decided (among them: no two signs overlap for any chord of the table, and a shared frame holds every chord with its stem), not that the decisions are the best ones. Not built: a staff in the chord builder; a choice of treble staff alone, an octave up, as guitar music is written; a key signature (each chord carries its own sharps and flats); inversions and open voicings, since a chord sounds, and is written, in close position from its root.
+
 ## 4. The sequencer core
 
 Built first, on the owner's request, and verified on 2026-12-09 with the 1,240 tests of that day: typecheck and lint are clean, and every line of `src/core` is covered. Source: `src/core/sequencer/`; public surface: `src/core/index.ts`.
@@ -444,6 +460,7 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 | **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8). *Built on 2026-12-09: section 3.7. The live site was switched by the owner on 2026-12-10; [CUT_OVER.md](CUT_OVER.md) is the record of it. The old libraries stay as long as the old page does.* |
 | **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code. *Done on 2026-12-10: section 3.8. MIDI input has not been tried with a real keyboard. The sibling repository is untouched.* |
 | **P8 Flute app** | The concert flute: its fingering chart and a drawing of its keys, the page shared by wind instruments, links between the apps | S | The flute app runs beside the sax app on one shared page, with a chart checked against published charts. *Done on 2026-12-10: section 3.9. Not tried on a real flute by a player, nor with a MIDI keyboard.* |
+| **P9 Chords on a staff** | Chord cards show their chord in notation: spelling of chord tones, a grand staff, the layout of a chord | S | Every chord of the table is written correctly on its card. *Done on 2026-12-10: section 3.10. Reviewed by the author only.* |
 
 P3 and P4 are independent of each other and can run in parallel after P2. P5 needs P1 and P3. P7 needs P6 only for the shared sequencer view.
 

@@ -18,6 +18,7 @@ import { CfFretboard } from './elements/cf-fretboard.ts';
 import { CfKeyboard } from './elements/cf-keyboard.ts';
 import { CfProgressionMap } from './elements/cf-progression-map.ts';
 import { CfSequencer } from './elements/cf-sequencer.ts';
+import { CfStaffChord } from './elements/cf-staff-chord.ts';
 import { CfStaffNote } from './elements/cf-staff-note.ts';
 
 export { BusElement, onPress } from './bus-element.ts';
@@ -40,6 +41,7 @@ export {
   CfKeyboard,
   CfProgressionMap,
   CfSequencer,
+  CfStaffChord,
   CfStaffNote,
 };
 
@@ -52,6 +54,7 @@ const ELEMENTS: Readonly<Record<string, CustomElementConstructor>> = {
   'cf-keyboard': CfKeyboard,
   'cf-progression-map': CfProgressionMap,
   'cf-sequencer': CfSequencer,
+  'cf-staff-chord': CfStaffChord,
   'cf-staff-note': CfStaffNote,
 };
 
@@ -79,6 +82,7 @@ declare global {
     'cf-keyboard': CfKeyboard;
     'cf-progression-map': CfProgressionMap;
     'cf-sequencer': CfSequencer;
+    'cf-staff-chord': CfStaffChord;
     'cf-staff-note': CfStaffNote;
   }
 }

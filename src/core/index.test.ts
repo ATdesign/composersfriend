@@ -71,6 +71,7 @@ describe('the public surface of the core', () => {
         // Theory
         'CIRCLE_OF_FIFTHS',
         'TUNING_PRESETS',
+        'chordNotes',
         'createKey',
         'diatonicChords',
         'findScaleType',

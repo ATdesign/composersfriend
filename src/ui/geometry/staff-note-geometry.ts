@@ -28,17 +28,17 @@ export const STAFF_NOTE_WIDTH = 64;
 export const STAFF_NOTE_HEIGHT = 60;
 
 /** Half the distance between two lines: one step from a line to the space beside it. */
-const STEP = 2;
+export const STEP = 2;
 /** The y of the top line, the F of the fifth octave. */
 const TOP_LINE_Y = 22;
 /** Where the lines start and end, and the x of the middle of a note head. */
 export const STAFF_LEFT = 2;
 export const STAFF_RIGHT = 62;
-const NOTE_X = 44;
+export const NOTE_X = 44;
 /** A note head: half its width and half its height, before it is tilted. */
 export const HEAD_RX = 2.6;
 export const HEAD_RY = 1.8;
-const STEM_STEPS = 7;
+export const STEM_STEPS = 7;
 /** The glyphs come from a drawing whose staff lines lie 3.2125 apart; here they lie four apart. */
 export const GLYPH_SCALE: number = (2 * STEP) / 3.2125;
 
@@ -91,14 +91,14 @@ const WRITTEN_HIGHER: ReadonlySet<number> = new Set([4, 11]);
 const WRITTEN_LOWER: ReadonlySet<number> = new Set([0, 2, 5, 7, 9]);
 
 /** The highest place on the staff a note is ever written at, whatever the key. */
-function highestStepOf(pitch: MidiNote): number {
+export function highestStepOf(pitch: MidiNote): number {
   // A black key is highest as a flat, and that sign stands tall.
   const step = staffStep(spellNoteIn(FLATS, pitch));
   return WRITTEN_HIGHER.has(pitchClassOf(pitch)) ? step - 1 : step;
 }
 
 /** The lowest place on the staff a note is ever written at, whatever the key. */
-function lowestStepOf(pitch: MidiNote): number {
+export function lowestStepOf(pitch: MidiNote): number {
   const step = staffStep(spellNoteIn(SHARPS, pitch));
   return WRITTEN_LOWER.has(pitchClassOf(pitch)) ? step + 1 : step;
 }
@@ -220,7 +220,7 @@ export interface WrittenNote {
 }
 
 /** The part of a flat that sits on the line or in the space of its note: its belly, this far under its top. */
-const FLAT_ANCHOR = 6.55;
+export const FLAT_ANCHOR = 6.55;
 
 /**
  * The signs that write an alteration: a sharp for one semitone up and a
@@ -228,7 +228,7 @@ const FLAT_ANCHOR = 6.55;
  * A minor key with many sharps writes its raised seventh as a double sharp:
  * the G of G sharp minor is an F with a double sharp, and has to look it.
  */
-function signsOf(alteration: number): readonly Glyph[] {
+export function signsOf(alteration: number): readonly Glyph[] {
   if (alteration < 0) {
     return Array.from({ length: -alteration }, () => FLAT);
   }
