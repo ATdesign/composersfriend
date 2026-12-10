@@ -45,7 +45,7 @@ Elements with the same `bus` value work together. `src/ui/theme.ts` lists the CS
 
 - `docs/REFACTORING_PLAN.md`: how version 2 is built and why.
 - `docs/BUG_AUDIT.md`: the defects of the first version and where each one went.
-- `docs/CUT_OVER.md`: how the live site is switched to version 2.
+- `docs/CUT_OVER.md`: how the live site was switched to version 2, and how to go back.
 
 ## Licence ##
 

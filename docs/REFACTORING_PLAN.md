@@ -1,6 +1,6 @@
 # Composer's Friend 2.0: refactoring plan
 
-Branch `refactor-2026`. Written 2026-12-09. Companion document: [BUG_AUDIT.md](BUG_AUDIT.md).
+Written 2026-12-09 on the branch `refactor-2026`, which was merged into `master` on 2026-12-10. Companion document: [BUG_AUDIT.md](BUG_AUDIT.md).
 
 ## 1. Where the project stands
 
@@ -389,13 +389,13 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 
 | Phase | Scope | Size | Done when |
 |---|---|---|---|
-| **P0 Foundations** | Toolchain, lint and type boundaries, CI workflow, legacy oracle harness | S | CI runs typecheck, lint and tests on every push. *Done. The workflow (`.github/workflows/ci.yml`) is written and its three commands pass locally; it has not run on GitHub yet, because nothing has been pushed.* |
+| **P0 Foundations** | Toolchain, lint and type boundaries, CI workflow, legacy oracle harness | S | CI runs typecheck, lint and tests on every push. *Done. The workflow (`.github/workflows/ci.yml`) is written and its three commands pass locally; the branch was pushed on 2026-12-10, so it runs on GitHub now; how its runs came out is not recorded here.* |
 | **P1 Theory** | `core/theory` over the `tonal` library: note spelling, scales, keys, key signatures, diatonic chords; in-house tuning parser and presets | M | Every scale and key spells correctly against reference tables; all legacy tunings parse; property tests pass. *Done on 2026-12-09: section 3.3.* |
 | **P2 Sequencer core** | Section 4 | M | Tie rules, state machine and text formats are covered by unit, property and parity tests. *Done, including the three additions decided on 2026-12-09: preview, the take view while recording, and part labels by position.* |
 | **P3 Instruments and bus** | Fretboard and keyboard models (pitch at string and fret, key layout, position range as fret indices), typed signals for picks, highlights and playhead | M | Models are tested without a DOM; a highlight set and a pick set fully describe what a view must draw. *Done on 2026-12-09: section 3.4.* |
 | **P4 Audio and MIDI** | A transport on the audio clock, synth and sampled-piano sinks through Tone.js 15 (the piano from the Salamander mp3 set, loaded on demand), Web MIDI output with opt-in start, a notice when the browser is slow, hot-plug and all-notes-off | M | The player drives real sound in a browser check; MIDI is never requested at page load. *Done on 2026-12-09: section 3.5. MIDI has not been played on a real device.* |
 | **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings. *Done on 2026-12-09: section 3.6. "From a script tag" waits for the P6 bundle; the elements work alone from a module import.* |
-| **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8). *Built on 2026-12-09: section 3.7. The live site is not switched: every step of that needs the owner, and [CUT_OVER.md](CUT_OVER.md) lists them. The old libraries stay as long as the old page does.* |
+| **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8). *Built on 2026-12-09: section 3.7. The live site was switched by the owner on 2026-12-10; [CUT_OVER.md](CUT_OVER.md) is the record of it. The old libraries stay as long as the old page does.* |
 | **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code. *Done on 2026-12-10: section 3.8. MIDI input has not been tried with a real keyboard. The sibling repository is untouched.* |
 
 P3 and P4 are independent of each other and can run in parallel after P2. P5 needs P1 and P3. P7 needs P6 only for the shared sequencer view.
@@ -425,11 +425,11 @@ Coverage thresholds apply to `src/core`, `src/audio`, `src/ui`, `src/app` and `s
 
 - **Outputs** (`npm run build`, into `dist/`): the two applications, Composer's Friend at the root and the sax app under `sax/`; under `lib/` the library as ES modules (`core.js`, `ui.js`, `audio.js`, and `composers-friend.js` for everything), type declarations, and `composers-friend.iife.js`, one file with Tone.js inside for a single script tag. There is no stylesheet: every element carries its own styles. The type declarations are written but have not been tried from an outside TypeScript project.
 - **Sizes** (minified, and gzipped), after P7: the code both application pages share 150 KB (51 KB), with 6 KB for the page of Composer's Friend and 9 KB for the sax page on top, plus the audio file 243 KB (62 KB), which is fetched apart; the script-tag bundle 419 KB (123 KB); the core with `tonal` 73 KB (21 KB).
-- **Today the live site is the repository root on `master`, served by GitHub Pages with no build.** Merging this branch before changing that would break the site, because the root `index.html` becomes a source file.
-- **Cut-over, in this order** (the exact steps, with the workflow file for step 1, are in [CUT_OVER.md](CUT_OVER.md)):
-  1. Add a Pages workflow on `master` that uploads the repository as it is.
-  2. Switch the repository's Pages source to "GitHub Actions" (a repository setting only the owner can change) and confirm the site is unchanged.
-  3. Merge `refactor-2026`; its workflow builds and deploys the new app. Rolling back is reverting the merge.
+- **The live site is built and published from `master` by a workflow**, `.github/workflows/pages.yml`, on every push to that branch, since the cut-over of 2026-12-10. Before that it was the repository root on `master`, served by GitHub Pages with no build.
+- **The cut-over was done in this order** (the record of it, with how to go back, is in [CUT_OVER.md](CUT_OVER.md)):
+  1. A Pages workflow was added on `master` that uploads the repository as it is.
+  2. The repository's Pages source was switched to "GitHub Actions", a repository setting only the owner can change.
+  3. `refactor-2026` was merged; its workflow builds and deploys the new app. Rolling back is reverting the merge.
 - **The old app page stays reachable** under `/legacy/` in the deployed site until parity is accepted, then the page is deleted.
 - **The old script stays served for good.** `js/composer-tools.js` keeps its current address in the deployed site, unchanged, for pages outside this repository that load it. Which vendored libraries and SVG files have to stay with it is open (section 2).
 
@@ -438,7 +438,7 @@ Coverage thresholds apply to `src/core`, `src/audio`, `src/ui`, `src/app` and `s
 | Risk | Containment |
 |---|---|
 | Shadow DOM changes how the widgets are themed | Closed in P5: the `--cf-*` names are fixed in `src/ui/theme.ts`, and the bass board is an attribute |
-| Component tests need a real browser | Closed in P5: logic is in `core` and in geometry functions; the element tests run in an installed browser in about two seconds. CI needs Chrome on the runner, which GitHub's Ubuntu image has; unverified until the branch is pushed |
+| Component tests need a real browser | Closed in P5: logic is in `core` and in geometry functions; the element tests run in an installed browser in about two seconds. CI needs Chrome on the runner, which GitHub's Ubuntu image has. The branch is pushed since 2026-12-10; whether the browser tests pass on the runner is not recorded here |
 | The widgets load the Fira Sans font only if the page provides it | The font stack falls back to the system's sans-serif. The app decides in P6 whether to bundle the font |
 | TypeScript 7 is new and ships no programmatic API | Only the `tsc` command is used. The configuration is valid for TypeScript 6 as well |
 | Tone.js 15 changes calls the old code relies on (`PolySynth` arguments, `toMaster`) | Closed in P4: one adapter file of about 150 lines talks to Tone 15.1.22, and it was checked with real sound |
@@ -450,7 +450,7 @@ Coverage thresholds apply to `src/core`, `src/audio`, `src/ui`, `src/app` and `s
 | The MIDI time stamp allows for the browser's own delay but not for the sound card's, which the audio library does not report | A device may sound a few tens of milliseconds ahead of the speakers. If it matters, add a setting |
 | The size `tonal` adds to the bundle | Measured in P6: the core with `tonal` is 70 KB minified, 21 KB gzipped. One file imports `tonal`, so moving to its smaller sub-packages is a one-file change if that is ever too much |
 | The page asks Google Fonts for Fira Sans, as the old page does | Kept as it was. Without the font the text falls back to the system's sans-serif |
-| The deploy workflow has never run | It is written and the build it runs passes locally. The first run is step 2 of the cut-over |
+| The deploy workflow has never run | Closed on 2026-12-10: it built and published the site at the cut-over |
 | Visual drift when SVG assets are redrawn by code | Screenshot comparison against the old drawings before the old files are deleted |
 | The two apps fork again | One repository and one library, both apps built from it, no copied files |
 

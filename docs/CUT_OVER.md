@@ -1,18 +1,18 @@
 # Switching the live site to version 2
 
-Written 2026-12-09, at the end of phase P6, and brought up to date on 2026-12-10. The commit of step 1 exists locally on `master`; nothing has been pushed. Every step needs the owner, because it pushes to GitHub or changes a repository setting.
+**Done on 2026-12-10, by the owner.** The live site is version 2. It is built and published by `.github/workflows/pages.yml` on every push to `master`. What follows is the record of the steps, what is still worth checking, and how to go back.
 
-## Where things stand
+## Where things stood before
 
-- The live site is the root of `master`, served by GitHub Pages straight from the branch, with no build.
-- Version 2 is on `refactor-2026`. Its root `index.html` is a source file that only works after a build, so **merging it into `master` before Pages is switched to "GitHub Actions" would break the live site.**
-- `refactor-2026` carries the workflow that builds and publishes the site: `.github/workflows/pages.yml`. It runs on pushes to `master`.
+- The live site was the root of `master`, served by GitHub Pages straight from the branch, with no build.
+- Version 2 was on `refactor-2026`. Its root `index.html` is a source file that only works after a build, so merging it into `master` before Pages was switched to "GitHub Actions" would have broken the live site.
+- `refactor-2026` carried the workflow that builds and publishes the site. It runs on pushes to `master`.
 
-## The steps, in order
+## The steps that were taken, in order
 
 ### 1. Give `master` a workflow that publishes the repository as it is
 
-`master` has this file as `.github/workflows/pages.yml`, in a local commit named "Publish the site through a GitHub Actions workflow, as it is". Push `master`. The workflow publishes exactly what the branch holds, so the site does not change.
+`master` got this file as `.github/workflows/pages.yml`, in the commit "Publish the site through a GitHub Actions workflow, as it is" (`c66bfd4`), and was pushed. The workflow publishes exactly what the branch holds, so the site did not change.
 
 ```yaml
 name: Deploy the site
@@ -46,19 +46,19 @@ jobs:
         uses: actions/deploy-pages@v5
 ```
 
-The workflow will fail on this first push, because Pages still serves from the branch. That is expected; step 2 fixes it.
+These notes used to say that the first run would fail while Pages still served from the branch. It did not fail: it ran through and published the branch as it was.
 
 ### 2. Switch the Pages source
 
-In the repository on GitHub: Settings, Pages, "Build and deployment", Source: **GitHub Actions**.
+In the repository on GitHub: Settings, Pages, "Build and deployment", Source: **GitHub Actions**. This is a setting of the repository. The account has a Pages page of its own, which only lists verified domains and has no such switch.
 
-Then run the workflow by hand (Actions, "Deploy the site", "Run workflow") and check that the live site looks and works as before. From here on the site is whatever the workflow publishes.
+With that source the site is whatever the workflow publishes, and GitHub no longer publishes the branch itself on every push. Had the source stayed on the branch, the merge of step 3 would have put unbuilt source on the site.
 
 ### 3. Merge version 2
 
-Merge `refactor-2026` into `master` with `git merge --no-ff refactor-2026`, and push. `--no-ff` leaves one merge commit, which is what going back reverts.
+`refactor-2026` was merged into `master` with `git merge --no-ff refactor-2026` and pushed: the merge commit is `27fe6c6`. `--no-ff` left that one merge commit, which is what going back reverts.
 
-Both branches have a workflow file of the same name, which would stop the merge with a conflict. That is settled already: `refactor-2026` has the commit of step 1 merged in, with the workflow that builds kept, so this merge needs no decision. It replaces the workflow of step 1 with the one that builds, and publishes:
+Both branches had a workflow file of the same name, which would have stopped the merge with a conflict. That was settled beforehand: `refactor-2026` took in the commit of step 1, with the workflow that builds kept, so the merge needed no decision. It replaced the workflow of step 1 with the one that builds, which publishes:
 
 | Address | What is there |
 |---|---|
@@ -71,7 +71,7 @@ Both branches have a workflow file of the same name, which would stop the merge 
 | `/examples/script-tag.html` | A page that uses the widgets from one script tag |
 | `/sounds/salamander/` | The piano samples |
 
-### 4. Check
+## Still worth checking on the live site
 
 - The application at `/`: choose a key, add chords, play, switch to the piano.
 - The sax app at `/sax/`: enter notes on the keyboard, play, and with a MIDI keyboard turn on MIDI input and record a take.
@@ -81,7 +81,7 @@ Both branches have a workflow file of the same name, which would stop the merge 
 
 ## Going back
 
-Revert the merge commit on `master` (`git revert -m 1` with the commit) and push. The workflow of step 1 comes back with the revert and publishes the old site again.
+Revert the merge commit on `master` and push: `git revert -m 1 27fe6c6`. The workflow of step 1 comes back with the revert and publishes the old site again.
 
 ## What is not decided
 
