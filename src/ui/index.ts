@@ -28,6 +28,8 @@ export type { RangeDetail } from './elements/cf-fretboard.ts';
 export type { ChordPickDetail } from './elements/cf-progression-map.ts';
 export type { SequenceImportDetail, StepField } from './elements/cf-sequencer.ts';
 export type { PickDetail } from './elements/instrument-element.ts';
+export type { ChartDrawing, ChartKey, ChartLine } from './geometry/chart-drawing.ts';
+export { drawingOf } from './geometry/chart-drawings.ts';
 export { noteText } from './note-text.ts';
 export { sharedBus } from './shared-bus.ts';
 export {

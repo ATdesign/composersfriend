@@ -95,7 +95,7 @@ function bass(stringCount: number, name: string, text: string): TuningPreset {
   return Object.freeze({ instrument: 'bass', stringCount, name, text });
 }
 
-/** The tunings both apps list, in the order of their menus. A new tuning is a new row. */
+/** The tunings every app lists, in the order of their menus. A new tuning is a new row. */
 export const TUNING_PRESETS: readonly TuningPreset[] = Object.freeze([
   guitar(6, 'Standard', 'E2A2D3G3B3E4'),
   guitar(6, 'Tune down 1/2 step', 'Eb2Ab2Db3Gb3Bb3Eb4'),

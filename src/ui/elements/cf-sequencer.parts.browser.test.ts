@@ -1,3 +1,4 @@
+import { html } from 'lit';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createPlayer,
@@ -244,6 +245,73 @@ describe('<cf-sequencer parts>', () => {
     expect(inside<HTMLButtonElement>(sequencer, '.apply').disabled).toBe(true);
     expect(text(sequencer, '.apply')).toBe('Nothing to import');
     expect(parts()).toEqual([['C4 1/4', 'D4 1/4'], ['E4 1/2']]);
+  });
+});
+
+describe('<cf-sequencer> with a picture for its cards', () => {
+  it('has no picture on a card unless the page gives one', async () => {
+    const { sequencer } = await createRig('C4 1/4');
+
+    expect(allInside(sequencer, '.picture')).toHaveLength(0);
+    expect(inside<HTMLElement>(sequencer, '.cards').classList.contains('pictured')).toBe(false);
+  });
+
+  it('draws the page’s picture of each step on its card, between the name and the length', async () => {
+    const { sequencer, store } = await createRig('C4 1/4; D4 1/8 rest');
+    sequencer.cardPicture = (step) =>
+      html`<b class="drawn">${step.payload.pitch} ${step.duration.num}/${step.duration.den} ${step.rest ? 'rest' : 'note'}</b>`;
+    await settled();
+    const drawn = (): string[] =>
+      allInside<HTMLElement>(sequencer, '.card .picture .drawn').map(
+        (each) => each.textContent ?? '',
+      );
+
+    expect(drawn()).toEqual(['60 1/4 note', '62 1/8 rest']);
+    expect(inside<HTMLElement>(sequencer, '.cards').classList.contains('pictured')).toBe(true);
+    // Under the head of the card, above its fields.
+    const card = inside<HTMLElement>(sequencer, '.card');
+    expect([...card.children].map((child) => child.className.split(' ')[0])).toEqual([
+      'head',
+      'picture',
+      'field',
+      'actions',
+    ]);
+
+    // The picture is drawn again when its step changes.
+    const first = store.getState().sequences[0]?.steps[0];
+    store.dispatch({ type: 'toggleRest', stepId: first?.id ?? '' });
+    await settled();
+    expect(drawn()).toEqual(['60 1/4 rest', '62 1/8 rest']);
+  });
+
+  it('keeps the picture small and in the middle of the card, however wide the card is', async () => {
+    const { sequencer } = await createRig('C4 1/4');
+    sequencer.cardPicture = () =>
+      html`<div class="drawn" style="height: 20px; background: silver"></div>`;
+    await settled();
+    const card = inside<HTMLElement>(sequencer, '.card').getBoundingClientRect();
+    const picture = inside<HTMLElement>(sequencer, '.picture').getBoundingClientRect();
+
+    expect(picture.width).toBe(130);
+    expect(picture.left + picture.width / 2).toBeCloseTo(card.left + card.width / 2, 0);
+
+    // A page whose picture is a wide one says how wide.
+    sequencer.style.setProperty('--cf-card-picture-width', '180px');
+    await settled();
+    expect(inside<HTMLElement>(sequencer, '.picture').getBoundingClientRect().width).toBe(180);
+  });
+
+  it('gives cards with a picture more room, so that fewer stand in a row', async () => {
+    const { sequencer } = await createRig('C4 1/4; D4 1/4');
+    const width = (): number =>
+      inside<HTMLElement>(sequencer, '.card').getBoundingClientRect().width;
+    const plain = width();
+
+    sequencer.cardPicture = () => html`<i></i>`;
+    await settled();
+
+    expect(width()).toBeGreaterThanOrEqual(200);
+    expect(width()).toBeGreaterThanOrEqual(plain);
   });
 });
 

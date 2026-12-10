@@ -1,8 +1,8 @@
 /**
- * The shapes that cannot be drawn from a rule: the two clefs and the three
+ * The shapes that cannot be drawn from a rule: the two clefs and the
  * accidentals of the staff.
  *
- * They are the outlines of the first version's drawing
+ * All but the last are the outlines of the first version's drawing
  * (svg/note-relationships.svg), copied by a script and not edited by hand.
  * Each is moved so that the top left corner of the box around it lies at the
  * origin; lengths are in the units of the circle-of-fifths drawing.
@@ -56,4 +56,16 @@ export const NATURAL: Glyph = {
   matrix: [1, 0, 0, 1, -107.66883, -131.41512],
   width: 0.93,
   height: 3.74,
+};
+
+/**
+ * A double sharp sign: a cross with square ends, one staff space wide. The
+ * first version's drawing has none, so this one was made for the library, in
+ * the same units as the others.
+ */
+export const DOUBLE_SHARP: Glyph = {
+  d: 'M0 0H1.05L1.7 0.65L2.35 0H3.4V1.05L2.75 1.7L3.4 2.35V3.4H2.35L1.7 2.75L1.05 3.4H0V2.35L0.65 1.7L0 1.05Z',
+  matrix: [1, 0, 0, 1, 0, 0],
+  width: 3.4,
+  height: 3.4,
 };

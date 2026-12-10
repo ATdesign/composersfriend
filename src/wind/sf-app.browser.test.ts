@@ -5,16 +5,17 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
+import { replaceBrowserMidi } from '../app/testing/browser-midi.ts';
 import {
   createQuietAudio,
   type QuietAudio,
   type QuietAudioOptions,
 } from '../app/testing/quiet-audio.ts';
 import type { FakeMidiInput } from '../audio/testing/doubles.ts';
-import { activeSequence, formatKey, noteKind } from '../core/index.ts';
+import { activeSequence, formatKey, noteKind, parseKey } from '../core/index.ts';
 import type { CfFretboard, CfSequencer } from '../ui/index.ts';
 import { allInside, clearPage, click, inside, settled } from '../ui/testing/mount.ts';
-import './main.ts';
+import './sax.ts';
 import type { SfApp } from './sf-app.ts';
 
 afterEach(clearPage);
@@ -40,6 +41,8 @@ async function createRig(options: QuietAudioOptions = {}): Promise<Rig> {
   const audio = createQuietAudio(options);
   const box = document.createElement('div');
   box.dataset.testBox = '';
+  // As wide as the page is on a desk, whatever the window of the test.
+  box.style.width = '900px';
   const app = document.createElement('sf-app');
   app.audio = audio.engine;
   box.append(app);
@@ -147,6 +150,93 @@ describe('<sf-app>', () => {
     expect(allInside(sequencerOf(app), '.part, .record')).toHaveLength(2);
   });
 
+  it('links to the other apps of the site, one folder up, and marks where one is', async () => {
+    const { app } = await createRig();
+    const links = allInside<HTMLAnchorElement>(app, '.apps a');
+
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ["Composer's Friend", '../'],
+      ["Flute Player's Friend", '../flute/'],
+    ]);
+    const here = inside<HTMLElement>(app, '.apps .here');
+    expect(here.textContent).toBe("Sax Player's Friend");
+    expect(here.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('starts its links where the page says the site begins', async () => {
+    const { app } = await createRig();
+
+    app.home = './';
+    await settled();
+
+    expect(
+      allInside<HTMLAnchorElement>(app, '.apps a').map((link) => link.getAttribute('href')),
+    ).toEqual(['./', './flute/']);
+    expect(inside<HTMLAnchorElement>(app, 'details:last-of-type a').getAttribute('href')).toBe(
+      './',
+    );
+  });
+
+  it('shows the chart of the note itself large and framed, and the two beside it smaller and paler', async () => {
+    const { app } = await createRig();
+    const chart = (place: Place): HTMLElement =>
+      inside<HTMLElement>(app, `.charts .${place} cf-fingering-chart`);
+    const width = (place: Place): number => chart(place).getBoundingClientRect().width;
+
+    // The sizes of the first version: 150, 200 and 150 pixels.
+    expect([width('previous'), width('now'), width('next')]).toEqual([150, 200, 150]);
+    expect(getComputedStyle(chart('now')).borderTopColor).toBe('rgb(210, 0, 80)');
+    expect(getComputedStyle(chart('now')).borderTopWidth).toBe('1px');
+    expect(getComputedStyle(chart('previous')).borderTopWidth).toBe('0px');
+    expect([
+      getComputedStyle(chart('previous')).opacity,
+      getComputedStyle(chart('now')).opacity,
+      getComputedStyle(chart('next')).opacity,
+    ]).toEqual(['0.7', '1', '0.7']);
+    // The drawing stands upright, and the three staves under the charts stand in one row.
+    const box = chart('previous').getBoundingClientRect();
+    expect(box.height).toBeGreaterThan(box.width * 2);
+    const staves = allInside<HTMLElement>(app, '.charts cf-staff-note').map((staff) =>
+      staff.getBoundingClientRect(),
+    );
+    expect(new Set(staves.map((staff) => Math.round(staff.top))).size).toBe(1);
+    expect(staves.map((staff) => staff.width)).toEqual([150, 150, 150]);
+    expect(inside(chart('now'), 'svg').getAttribute('aria-label')).toBe(
+      'Fingering chart of the alto saxophone',
+    );
+  });
+
+  it('keeps the three charts in one row on a narrow page, and inside it', async () => {
+    const { app } = await createRig();
+    const box = app.parentElement as HTMLElement;
+
+    box.style.width = '520px';
+    await settled();
+
+    const page = box.getBoundingClientRect();
+    const figures = allInside<HTMLElement>(app, '.charts figure').map((figure) =>
+      figure.getBoundingClientRect(),
+    );
+    expect(new Set(figures.map((figure) => Math.round(figure.bottom))).size).toBe(1);
+    expect(figures.every((figure) => figure.left >= page.left && figure.right <= page.right)).toBe(
+      true,
+    );
+  });
+
+  it('colours the keys of each hand in the charts: the left pink, the right green', async () => {
+    const { app } = await createRig();
+    // It sounds F and is written D: three fingers of each hand.
+    await enter(app, 53);
+    const chart = inside<HTMLElement>(app, '.charts .now cf-fingering-chart');
+    const fills = (hand: string): string[] =>
+      allInside(chart, `.key.pressed[data-key^="${hand}"]`).map(
+        (key) => getComputedStyle(key).fill,
+      );
+
+    expect(fills('left')).toEqual(['rgb(234, 60, 133)', 'rgb(234, 60, 133)', 'rgb(234, 60, 133)']);
+    expect(fills('right')).toEqual(['rgb(55, 216, 115)', 'rgb(55, 216, 115)', 'rgb(55, 216, 115)']);
+  });
+
   it('starts with empty charts and nothing marked', async () => {
     const { pressed, chartNotes, marked } = await createRig();
 
@@ -162,7 +252,60 @@ describe('<sf-app>', () => {
       await enter(app, 60);
 
       expect(entries()).toEqual(['A4 1/4']);
-      expect(cardNames()).toEqual(['A4']);
+      // The card says whose note it is: it is not the note that sounds.
+      expect(cardNames()).toEqual(['(alto sax) A4']);
+    });
+
+    it('writes every note on its card, on a staff, with its length', async () => {
+      const { app } = await createRig();
+      // They sound C and C sharp, and are written A and A sharp.
+      await enter(app, 60, 61);
+      const sequencer = sequencerOf(app);
+      const staves = (): HTMLElement[] => allInside<HTMLElement>(sequencer, '.card cf-staff-note');
+
+      expect(staves().map((staff) => allInside(staff, '.head').length)).toEqual([1, 1]);
+      expect(staves().map((staff) => allInside(staff, '.accidental').length)).toEqual([0, 1]);
+      expect(staves().map((staff) => allInside(staff, '.flag').length)).toEqual([0, 0]);
+
+      // An eighth note gets its flag, a rest is written as a rest.
+      const cards = allInside<HTMLElement>(sequencer, '.card');
+      await click(cards[0]?.querySelector('[data-field="Length"] .less') as Element);
+      await click(cards[0]?.querySelector('[data-field="Length"] .less') as Element);
+      await click(cards[1]?.querySelector('.rest-switch') as Element);
+
+      expect(allInside(staves()[0] as HTMLElement, '.flag')).toHaveLength(1);
+      expect(allInside(staves()[1] as HTMLElement, '.head')).toHaveLength(0);
+      expect(allInside(staves()[1] as HTMLElement, '.rest')).not.toHaveLength(0);
+      // The staff of a card runs across the card, wider than it is high, and no card is mostly staff.
+      const onCard = (staves()[0] as HTMLElement).getBoundingClientRect();
+      const card = (cards[0] as HTMLElement).getBoundingClientRect();
+      expect(onCard.width).toBeGreaterThan(onCard.height);
+      expect(onCard.width).toBeGreaterThan(card.width * 0.85);
+      expect(onCard.height).toBeLessThan(140);
+      // It has the room of the instrument's range, top and bottom, as the staves under the charts have.
+      const frameOf = (staff: HTMLElement): string[] =>
+        (inside(staff, 'svg').getAttribute('viewBox') ?? '').split(' ');
+      const [, top, width, height] = frameOf(staves()[0] as HTMLElement);
+      const [, chartTop, chartWidth, chartHeight] = frameOf(
+        inside<HTMLElement>(app, '.charts cf-staff-note'),
+      );
+      expect([top, height]).toEqual([chartTop, chartHeight]);
+      expect([width, chartWidth]).toEqual(['104', '64']);
+    });
+
+    it('stands four cards in a row on a full page, as the first version did', async () => {
+      const { app } = await createRig();
+
+      await enter(app, 60, 62, 64, 65, 67);
+
+      const tops = allInside<HTMLElement>(sequencerOf(app), '.card').map((card) =>
+        Math.round(card.getBoundingClientRect().top),
+      );
+      expect(tops.slice(0, 4)).toEqual([tops[0], tops[0], tops[0], tops[0]]);
+      expect(tops[4]).toBeGreaterThan(tops[0] ?? Number.NaN);
+      // With that much room the name of a card stands on one line.
+      const name = inside<HTMLElement>(sequencerOf(app), '.card .name').getBoundingClientRect();
+      expect(name.height).toBeLessThan(30);
     });
 
     it('lets the note be heard as it sounds, not as it is written', async () => {
@@ -229,7 +372,7 @@ describe('<sf-app>', () => {
       expect(entries()).toEqual(['C#5 1/4']);
     });
 
-    it('shows a note the saxophone has not got with its chart faint, and adds nothing', async () => {
+    it('shows a note the saxophone has not got with its chart grey and its staff empty, and adds nothing', async () => {
       const { app, entries, chartNotes, marked } = await createRig();
       await enter(app, 60);
 
@@ -240,6 +383,10 @@ describe('<sf-app>', () => {
       expect(chartNotes()).toEqual(['A2', 'A2', 'A2']);
       const chart = inside<HTMLElement>(app, '.charts .now cf-fingering-chart');
       expect(inside(chart, 'svg').classList.contains('out-of-range')).toBe(true);
+      expect(getComputedStyle(inside(chart, '.key')).fill).toBe('rgb(119, 119, 119)');
+      // The note is named under the chart; the staff holds the saxophone's notes only.
+      const staff = inside<HTMLElement>(app, '.charts .now cf-staff-note');
+      expect(allInside(staff, '.head, .ledger')).toHaveLength(0);
       expect(marked()).toEqual([36]);
     });
 
@@ -354,6 +501,25 @@ describe('<sf-app>', () => {
       expect(pianoKey(app, 64).classList.contains('tone')).toBe(false);
     });
 
+    it('passes on a key and a pentatonic switch that were set before the page was built', async () => {
+      const audio = createQuietAudio();
+      const box = document.createElement('div');
+      box.dataset.testBox = '';
+      const app = document.createElement('sf-app');
+      app.audio = audio.engine;
+      // As a visitor does who picks a key on the circle while the sound is still on its way.
+      app.written.key.set(parseKey('D major'));
+      app.written.pentatonic.set(true);
+
+      box.append(app);
+      document.body.append(box);
+      await settled();
+
+      const sounding = app.concert.key.get();
+      expect(sounding === null ? null : formatKey(sounding)).toBe('F major');
+      expect(app.concert.pentatonic.get()).toBe(true);
+    });
+
     it('passes the pentatonic switch on to the sounding side', async () => {
       const { app } = await createRig();
 
@@ -365,11 +531,11 @@ describe('<sf-app>', () => {
     it('names the notes on cards and under the charts as the written key spells them', async () => {
       const { app, cardNames, chartNotes } = await createRig();
       await enter(app, 61);
-      expect(cardNames()).toEqual(['A♯4']);
+      expect(cardNames()).toEqual(['(alto sax) A♯4']);
 
       await click(circleKey(app, 'F major'));
 
-      expect(cardNames()).toEqual(['B♭4']);
+      expect(cardNames()).toEqual(['(alto sax) B♭4']);
       expect(chartNotes()[1]).toBe('B♭4');
     });
 
@@ -675,12 +841,14 @@ describe('<sf-app>', () => {
       const box = document.createElement('div');
       box.dataset.testBox = '';
       const app = document.createElement('sf-app');
-      app.setAttribute('piano-samples', '../sounds/salamander/');
+      expect(app.pianoSamples).toBe('../sounds/salamander/');
+      expect(app.home).toBe('../');
+      app.setAttribute('piano-samples', '../pianos/');
       box.append(app);
       document.body.append(box);
       await settled();
 
-      expect(app.pianoSamples).toBe('../sounds/salamander/');
+      expect(app.pianoSamples).toBe('../pianos/');
       expect(inside<HTMLElement>(app, '.note').textContent).toBe('Loading the sound…');
       expect(allInside(sequencerOf(app), '.record')).toHaveLength(0);
 
@@ -692,6 +860,30 @@ describe('<sf-app>', () => {
       expect(app.audio).not.toBeNull();
       expect(allInside(app, '.options')).toHaveLength(1);
       expect(allInside(sequencerOf(app), '.record')).toHaveLength(1);
+    });
+
+    it('asks a MIDI device for the alto saxophone when it plays through its own engine', async () => {
+      const midi = replaceBrowserMidi();
+      midi.devices.plugIn('a');
+      try {
+        const box = document.createElement('div');
+        box.dataset.testBox = '';
+        const app = document.createElement('sf-app');
+        box.append(app);
+        document.body.append(box);
+        for (let waited = 0; waited < 100 && app.session === null; waited += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        await settled();
+
+        await tick(app, '.use-midi');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        // A program change on the first channel: 65, the alto saxophone of General MIDI.
+        expect(midi.devices.sent.map((message) => message.data)).toEqual([[0xc0, 65]]);
+      } finally {
+        midi.restore();
+      }
     });
 
     it('builds nothing when it is taken off the page before the engine has arrived', async () => {

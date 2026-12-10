@@ -100,6 +100,20 @@ function pressSpace(target: EventTarget = document.body, repeat: boolean = false
 }
 
 describe('<cf-app>', () => {
+  it('links to the apps for the saxophone and for the flute, and marks itself as the place one is', async () => {
+    const { app } = await createRig();
+    const links = allInside<HTMLAnchorElement>(app, '.apps a');
+
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ["Sax Player's Friend", './sax/'],
+      ["Flute Player's Friend", './flute/'],
+    ]);
+    expect(inside<HTMLElement>(app, '.apps .here').textContent).toBe("Composer's Friend");
+    expect(inside<HTMLElement>(app, '.apps').getAttribute('aria-label')).toBe(
+      'The apps of this site',
+    );
+  });
+
   it('shows every part of the page, the bass folded away as before', async () => {
     const { app } = await createRig();
 

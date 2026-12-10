@@ -23,6 +23,8 @@ export type { ReadonlyValue, Value } from './bus/value.ts';
 export { createValue } from './bus/value.ts';
 
 // Instruments: what lies where, and how each note is to be drawn
+export { ALTO_SAXOPHONE } from './instruments/alto-saxophone.ts';
+export { CONCERT_FLUTE } from './instruments/concert-flute.ts';
 export type { Highlight, NoteDisplay, NoteMarker } from './instruments/display.ts';
 export {
   highlightOf,
@@ -34,12 +36,12 @@ export {
 } from './instruments/display.ts';
 export type { Fingering, FingeringChart } from './instruments/fingering.ts';
 export {
-  ALTO_SAXOPHONE,
   fingeringOf,
   fingeringRange,
   soundingPitch,
   writtenPitch,
 } from './instruments/fingering.ts';
+export { FINGERING_CHARTS, fingeringChartNamed } from './instruments/fingering-charts.ts';
 export type {
   Fretboard,
   FretInlay,

@@ -62,7 +62,7 @@ import {
   optionStyles,
   soundOptions,
 } from './audio-options.ts';
-import { pageStyles, section } from './page-frame.ts';
+import { appLinks, pageStyles, section } from './page-frame.ts';
 import { takesSpaceBar } from './space-bar.ts';
 import {
   type TuningState,
@@ -279,6 +279,7 @@ export class CfApp extends LitElement {
     const { bus, store } = this;
     return html`
       <h1>Composer's Friend</h1>
+      ${appLinks('composer', './')}
       ${section(
         'Circle of Fifths',
         html`<cf-circle-of-fifths class="centred" style="max-width: 596px" .bus=${bus}></cf-circle-of-fifths>`,

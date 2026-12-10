@@ -6,15 +6,15 @@ Comprises a library and application. The application can always be accessed onli
 
 ## Version 2 ##
 
-Version 2 is a rewrite in TypeScript: a library in three layers and two applications built from it, Composer's Friend and Sax Player's Friend.
+Version 2 is a rewrite in TypeScript: a library in three layers and three applications built from it: Composer's Friend, Sax Player's Friend and Flute Player's Friend.
 
 | Folder | What it holds |
 |---|---|
 | `src/core` | Music theory, the sequencer, instrument models and the bus between widgets. No page, no sound. |
 | `src/audio` | Sound and MIDI for the sequencer, through Tone.js and the browser's Web MIDI. |
 | `src/ui` | The widgets as custom elements: `<cf-fretboard>`, `<cf-keyboard>`, `<cf-circle-of-fifths>`, `<cf-progression-map>`, `<cf-chord-builder>`, `<cf-sequencer>`, `<cf-fingering-chart>`, `<cf-staff-note>`. |
-| `src/app` | Composer's Friend, `<cf-app>`, and the page parts both applications share. |
-| `src/sax`, `sax` | Sax Player's Friend, `<sf-app>`, and its page: a note sequencer for the alto saxophone with fingering charts. |
+| `src/app` | Composer's Friend, `<cf-app>`, and the page parts all applications share. |
+| `src/wind`, `sax`, `flute` | The page of a wind instrument: a note sequencer with fingering charts. Sax Player's Friend, `<sf-app>`, and Flute Player's Friend, `<ff-app>`, are that page for the alto saxophone and for the concert flute. |
 | `legacy`, `js`, `css`, `svg` | The first version of the page and what it loads. `js/composer-tools.js` stays at its address for pages that load it from this site. |
 
 ### Working on it ###
@@ -24,9 +24,9 @@ Node 22 or newer.
 | Command | What it does |
 |---|---|
 | `npm install` | Fetches the tools and libraries. |
-| `npm run dev` | Serves the repository at http://localhost:5173. Composer's Friend is the start page and Sax Player's Friend is at `sax/`; `dev/widgets.html` and `dev/audio-check.html` show the parts on their own; `legacy/` is the first version. |
+| `npm run dev` | Serves the repository at http://localhost:5173. Composer's Friend is the start page, Sax Player's Friend is at `sax/` and Flute Player's Friend at `flute/`; `dev/widgets.html` and `dev/audio-check.html` show the parts on their own; `legacy/` is the first version. |
 | `npm run typecheck`, `npm run check`, `npm test` | Type check, lint and format check, tests. The widget tests run in a browser that is already installed: Edge on Windows, Chrome elsewhere. |
-| `npm run build` | Writes the site to `dist/`: the two applications (the sax app under `dist/sax/`), the library files under `dist/lib/`, the first version under `dist/legacy/`. |
+| `npm run build` | Writes the site to `dist/`: the three applications (the sax app under `dist/sax/`, the flute app under `dist/flute/`), the library files under `dist/lib/`, the first version under `dist/legacy/`. |
 | `npm run preview` | Serves `dist/` at http://localhost:4173. |
 
 ### Using the widgets on another page ###

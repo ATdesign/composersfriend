@@ -31,10 +31,10 @@ import {
   lengthMark,
   type ScaledGlyph,
   STAFF_LEFT,
-  STAFF_NOTE_HEIGHT,
   STAFF_NOTE_WIDTH,
   STAFF_RIGHT,
   staffClef,
+  staffFrame,
   staffLineYs,
   type WrittenNote,
   type WrittenRest,
@@ -45,6 +45,8 @@ import { themeStyles } from '../theme.ts';
 import { pitchFromAttribute } from './cf-fingering-chart.ts';
 
 const QUARTER: Fraction = Object.freeze({ num: 1, den: 4 });
+/** How much longer the lines of a wide staff are, in the units of the drawing. */
+const WIDE_STAFF_ADDS = 40;
 const SHARPS: PitchSpelling = styleSpelling('sharps');
 
 function glyph(placed: ScaledGlyph, name: string): TemplateResult {
@@ -62,7 +64,7 @@ function note(written: WrittenNote): TemplateResult {
       (line) =>
         svg`<line class="ledger" x1=${line.x1} y1=${line.y1} x2=${line.x2} y2=${line.y2} />`,
     )}
-    ${written.accidental === null ? nothing : glyph(written.accidental, 'accidental')}
+    ${written.accidentals.map((sign) => glyph(sign, 'accidental'))}
     <ellipse
       class="head ${written.hollow ? 'hollow' : ''}"
       cx=${head.x}
@@ -102,6 +104,9 @@ export class CfStaffNote extends LitElement {
     pitch: { converter: { fromAttribute: pitchFromAttribute } },
     length: {},
     rest: { type: Boolean },
+    wide: { type: Boolean },
+    lowest: { converter: { fromAttribute: pitchFromAttribute } },
+    highest: { converter: { fromAttribute: pitchFromAttribute } },
     spelling: { attribute: false },
   };
 
@@ -153,6 +158,20 @@ export class CfStaffNote extends LitElement {
   declare length: string;
   /** True to write a rest of that length in place of the note. */
   declare rest: boolean;
+  /**
+   * True for a staff that runs on to the right: a wider drawing of the same
+   * height, with the note in the middle of the lines. It suits a place that
+   * is wider than it is high, such as the card of a step.
+   */
+  declare wide: boolean;
+  /**
+   * The lowest and the highest note the staff has to have room for, as MIDI
+   * notes (as attributes: names or numbers). Staves that stand side by side
+   * are given the range of their instrument, so that all are the same size.
+   * Without them the staff has room for the notes around it.
+   */
+  declare lowest: MidiNote | null;
+  declare highest: MidiNote | null;
   /** How the note is written: with which accidental. Sharps unless a spelling is given. */
   declare spelling: PitchSpelling | null;
 
@@ -161,30 +180,42 @@ export class CfStaffNote extends LitElement {
     this.pitch = null;
     this.length = '1/4';
     this.rest = false;
+    this.wide = false;
+    this.lowest = null;
+    this.highest = null;
     this.spelling = null;
   }
 
   protected override render(): TemplateResult {
     const length = parseDuration(this.length) ?? QUARTER;
     const shown = this.rest || this.pitch !== null;
+    const frame = staffFrame(this.lowest, this.highest);
+    // A wide staff has longer lines; what is written on it moves right by half of what was added.
+    const added = this.wide ? WIDE_STAFF_ADDS : 0;
     return html`
-      <svg viewBox="0 0 ${STAFF_NOTE_WIDTH} ${STAFF_NOTE_HEIGHT}" role="img" aria-label="Notation">
+      <svg
+        viewBox="0 ${frame.top} ${STAFF_NOTE_WIDTH + added} ${frame.height}"
+        role="img"
+        aria-label="Notation"
+      >
         ${staffLineYs().map(
           (y) =>
-            svg`<line class="staff-line" x1=${STAFF_LEFT} y1=${y} x2=${STAFF_RIGHT} y2=${y} />`,
+            svg`<line class="staff-line" x1=${STAFF_LEFT} y1=${y} x2=${STAFF_RIGHT + added} y2=${y} />`,
         )}
         ${glyph(staffClef(), 'clef')}
-        ${this.rest ? rest(writtenRest(length)) : nothing}
-        ${
-          !this.rest && this.pitch !== null
-            ? note(writtenNote(this.pitch, length, this.spelling ?? SHARPS))
-            : nothing
-        }
-        ${
-          shown
-            ? svg`<text class="mark" x=${LENGTH_MARK_PLACE.x} y=${LENGTH_MARK_PLACE.y}>${lengthMark(length)}</text>`
-            : nothing
-        }
+        <g class="written" transform="translate(${added / 2} 0)">
+          ${this.rest ? rest(writtenRest(length)) : nothing}
+          ${
+            !this.rest && this.pitch !== null
+              ? note(writtenNote(this.pitch, length, this.spelling ?? SHARPS))
+              : nothing
+          }
+          ${
+            shown
+              ? svg`<text class="mark" x=${LENGTH_MARK_PLACE.x} y=${LENGTH_MARK_PLACE.y}>${lengthMark(length)}</text>`
+              : nothing
+          }
+        </g>
       </svg>
     `;
   }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { formatNoteName, parseNoteName } from '../pitch/pitch.ts';
 import type { MidiNote } from '../pitch/types.ts';
+import { ALTO_SAXOPHONE } from './alto-saxophone.ts';
 import {
-  ALTO_SAXOPHONE,
   type FingeringChart,
   fingeringOf,
   fingeringRange,
@@ -91,6 +91,7 @@ describe('written and sounding pitch', () => {
 
   it('gives no sounding note where the transposition leaves the MIDI notes', () => {
     const piccolo: FingeringChart = {
+      id: 'test',
       instrument: 'Test',
       transposeSemitones: 12,
       fingerings: new Map([[120, { left: [], right: [] }]]),

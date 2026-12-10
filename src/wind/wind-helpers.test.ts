@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALTO_SAXOPHONE,
   activeSequence,
+  CONCERT_FLUTE,
   compile,
   createStore,
   duration,
@@ -19,13 +20,14 @@ import {
 import {
   ALTO_SAXOPHONE_PROGRAM,
   chartKind,
+  FLUTE_PROGRAM,
   noteLabeller,
   recordBlockedBy,
   slotsAround,
   slotsOfNote,
   soundingKey,
   writtenNoteText,
-} from './sax-helpers.ts';
+} from './wind-helpers.ts';
 
 const KIND = chartKind();
 
@@ -74,6 +76,7 @@ describe('chartKind', () => {
 
   it('follows the chart it is given', () => {
     const whistle: FingeringChart = {
+      id: 'whistle',
       instrument: 'Whistle',
       transposeSemitones: 0,
       fingerings: new Map([
@@ -90,6 +93,19 @@ describe('chartKind', () => {
 
   it('knows the alto saxophone of General MIDI', () => {
     expect(ALTO_SAXOPHONE_PROGRAM).toBe(65);
+  });
+
+  it('knows the flute of General MIDI, which lists that count from one print as 74', () => {
+    expect(FLUTE_PROGRAM).toBe(73);
+  });
+
+  it('takes the three octaves of the flute for its chart', () => {
+    const kind = chartKind(CONCERT_FLUTE);
+
+    expect(kind.isValid?.({ pitch: pitch('C4') })).toBe(true);
+    expect(kind.isValid?.({ pitch: pitch('C7') })).toBe(true);
+    expect(kind.isValid?.({ pitch: pitch('B3') })).toBe(false);
+    expect(kind.isValid?.({ pitch: pitch('C#7') })).toBe(false);
   });
 });
 
@@ -170,6 +186,13 @@ describe('names of written notes', () => {
 
     expect(inFlats({ pitch: pitch('A#4') })).toBe('B♭4');
   });
+
+  it('says whose note it is for an instrument whose notes are not the notes that sound', () => {
+    const forSax = noteLabeller(styleSpelling('sharps'), 'alto sax');
+
+    expect(forSax({ pitch: pitch('A#4') })).toBe('(alto sax) A♯4');
+    expect(noteLabeller(styleSpelling('sharps'), null)({ pitch: pitch('A#4') })).toBe('A♯4');
+  });
 });
 
 describe('soundingKey', () => {
@@ -182,6 +205,16 @@ describe('soundingKey', () => {
     expect(sounding('C major')).toBe('Eb major');
     expect(sounding('A major')).toBe('C major');
     expect(sounding('A minor')).toBe('C minor');
+  });
+
+  it('is the written key itself for an instrument in C, spelled as it was given', () => {
+    const dMajor = key('D major');
+
+    expect(soundingKey(dMajor, CONCERT_FLUTE)).toBe(dMajor);
+    // G flat major is not on the circle, which has F sharp major there; imported text can name it.
+    expect(soundingKey(key('Gb major'), CONCERT_FLUTE)).toEqual(key('Gb major'));
+    // A transposing instrument's key is found on the circle, in the circle's spelling.
+    expect(soundingKey(key('Eb major'))).toEqual(key('F# major'));
   });
 
   it('has no sounding key while no written key is chosen', () => {

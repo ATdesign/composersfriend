@@ -1,7 +1,8 @@
 /**
- * Small decisions of the sax app that need no page to be made, and so can be
- * tested without one: which notes the three fingering charts show, how a note
- * is named on a card, what stands in the way of a take.
+ * Small decisions of the pages for wind instruments that need no page to be
+ * made, and so can be tested without one: which notes the three fingering
+ * charts show, how a note is named on a card, what stands in the way of a
+ * take.
  */
 
 import type { MidiState } from '../audio/midi/midi-devices.ts';
@@ -32,6 +33,12 @@ import { noteText } from '../ui/note-text.ts';
  * program change carries it. The first version sent 66, which is the tenor.
  */
 export const ALTO_SAXOPHONE_PROGRAM = 65;
+
+/**
+ * The flute among the sounds of General MIDI, counted from zero. Lists that
+ * count from one print it as 74; the 73 of those lists is the piccolo.
+ */
+export const FLUTE_PROGRAM = 73;
 
 /** The step kind of an instrument: single notes, and only those the instrument has a fingering for. */
 export function chartKind(chart: FingeringChart = ALTO_SAXOPHONE): StepKind<NotePayload> {
@@ -83,20 +90,34 @@ export function writtenNoteText(spelling: PitchSpelling, pitch: MidiNote): strin
   return `${noteText(note)}${note.octave}`;
 }
 
-/** A way to name notes on cards that writes each as the given spelling does. */
-export function noteLabeller(spelling: PitchSpelling): (payload: NotePayload) => string {
-  return (payload) => writtenNoteText(spelling, payload.pitch);
+/**
+ * A way to name notes on cards that writes each as the given spelling does.
+ * For an instrument whose notes are not the notes that sound, the name says
+ * whose note it is, as the first version did: "(alto sax) B♭4".
+ */
+export function noteLabeller(
+  spelling: PitchSpelling,
+  writtenFor: string | null = null,
+): (payload: NotePayload) => string {
+  const whose = writtenFor === null ? '' : `(${writtenFor}) `;
+  return (payload) => `${whose}${writtenNoteText(spelling, payload.pitch)}`;
 }
 
 /**
  * The key that sounds when the instrument plays in a written key: for the
- * alto saxophone, E flat major for a written C major.
+ * alto saxophone, E flat major for a written C major. For an instrument in C
+ * it is the written key itself, as it is written: a key that is not on the
+ * circle of fifths, which only imported text can name, keeps its spelling, so
+ * that both sides of the page write its notes alike.
  */
 export function soundingKey(
   written: Key | null,
   chart: FingeringChart = ALTO_SAXOPHONE,
 ): Key | null {
-  return written === null ? null : transposeKey(written, chart.transposeSemitones);
+  if (written === null || chart.transposeSemitones === 0) {
+    return written;
+  }
+  return transposeKey(written, chart.transposeSemitones);
 }
 
 /** Why no take can be started with MIDI input as it stands, or null when one can. */

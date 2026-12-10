@@ -10,6 +10,6 @@
     "src/ui/testing/**/*.ts",
     "src/app/testing/**/*.ts",
     "src/app/**/*.test.ts",
-    "src/sax/**/*.test.ts"
+    "src/wind/**/*.test.ts"
   ]
 }

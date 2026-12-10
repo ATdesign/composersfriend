@@ -106,6 +106,7 @@ export class CfSequencer<P = unknown> extends LitElement {
     session: { attribute: false },
     fields: { attribute: false },
     labelOf: { attribute: false },
+    cardPicture: { attribute: false },
     comment: {},
     parts: { type: Boolean },
     rests: { type: Boolean },
@@ -222,6 +223,10 @@ export class CfSequencer<P = unknown> extends LitElement {
         margin: 12px 0 0;
         padding: 0;
       }
+      /* A card with a picture needs the room of one: four to a row on a full page, as in the first version. */
+      .cards.pictured {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      }
       .card {
         border: 1px solid var(--_card-line);
         box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
@@ -275,6 +280,15 @@ export class CfSequencer<P = unknown> extends LitElement {
       }
       .tie.ignored {
         text-decoration: line-through;
+      }
+      /*
+       * The picture of a step is a small one in the middle of its card, of
+       * one size whatever the width of the card: a card is for the step, and
+       * a drawing that grew with it would leave the card mostly empty.
+       */
+      .picture {
+        margin: 0 auto 2px;
+        max-width: var(--cf-card-picture-width, 130px);
       }
       .field {
         align-items: center;
@@ -338,6 +352,11 @@ export class CfSequencer<P = unknown> extends LitElement {
   declare fields: readonly StepField<P>[];
   /** How a step is named on its card. The kind's own label when null. */
   declare labelOf: ((payload: P) => string) | null;
+  /**
+   * A picture of a step for its card, drawn under the name: for a sequence of
+   * notes, the note written on a staff. Null for cards without a picture.
+   */
+  declare cardPicture: ((step: Step<P>) => TemplateResult) | null;
   /** A comment written at the start of exported text, e.g. "Scale: D major". */
   declare comment: string | null;
   /**
@@ -382,6 +401,7 @@ export class CfSequencer<P = unknown> extends LitElement {
     this.session = null;
     this.fields = [];
     this.labelOf = null;
+    this.cardPicture = null;
     this.comment = null;
     this.parts = false;
     this.rests = false;
@@ -860,6 +880,7 @@ export class CfSequencer<P = unknown> extends LitElement {
               : nothing
           }
         </div>
+        ${this.cardPicture === null ? nothing : html`<div class="picture">${this.cardPicture(step)}</div>`}
         ${this.#stepper(
           'Length',
           label,
@@ -982,7 +1003,7 @@ export class CfSequencer<P = unknown> extends LitElement {
       ${
         sequence.steps.length === 0
           ? html`<p class="empty">No steps yet.</p>`
-          : html`<ol class="cards">
+          : html`<ol class="cards ${this.cardPicture === null ? '' : 'pictured'}">
               ${repeat(
                 sequence.steps,
                 (step) => step.id,
