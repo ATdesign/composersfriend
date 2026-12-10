@@ -1,0 +1,41 @@
+{
+  "name": "composers-friend",
+  "version": "2.0.0-alpha.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Music theory, instrument and sequencer library with a demo app for learning guitar and composing chord progressions.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run build:site && npm run build:lib && npm run build:types && node scripts/assemble-site.mjs",
+    "build:site": "vite build",
+    "build:lib": "vite build --config vite.lib.config.ts && vite build --config vite.iife.config.ts",
+    "build:types": "tsc -p tsconfig.build.json",
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check": "biome check .",
+    "check:fix": "biome check --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^24.19.4",
+    "@vitest/browser-playwright": "^5.1.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "fast-check": "^4.11.0",
+    "playwright": "^1.65.2",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "lit": "3.3.3",
+    "tonal": "6.19.1",
+    "tone": "15.1.22"
+  }
+}

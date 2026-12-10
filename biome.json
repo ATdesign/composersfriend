@@ -1,0 +1,171 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "src/**",
+      "tests/**",
+      "dev/**",
+      "scripts/**",
+      "examples/**",
+      "*.json",
+      "*.ts",
+      "!tests/legacy/__golden__"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "src/**",
+        "tests/**",
+        "!src/ui/**",
+        "!src/app/**",
+        "!src/sax/**",
+        "!src/core/theory/tonal-adapter.ts",
+        "!src/audio/tone/tone-adapter.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "tonal": "tonal is wrapped: import from src/core/theory, only tonal-adapter.ts talks to it",
+                  "tone": "Tone.js is wrapped: only src/audio/tone/tone-adapter.ts talks to it",
+                  "lit": "Lit belongs to the view layer: only src/ui imports it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/ui/**", "src/app/**", "src/sax/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "tonal": "tonal is wrapped: import from src/core/theory, only tonal-adapter.ts talks to it",
+                  "tone": "Tone.js is wrapped: only src/audio/tone/tone-adapter.ts talks to it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/core/theory/tonal-adapter.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "tone": "Tone.js is wrapped: only src/audio/tone/tone-adapter.ts talks to it",
+                  "lit": "Lit belongs to the view layer: only src/ui imports it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/audio/tone/tone-adapter.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "tonal": "tonal is wrapped: import from src/core/theory, only tonal-adapter.ts talks to it",
+                  "lit": "Lit belongs to the view layer: only src/ui imports it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/audio/**",
+        "!src/audio/**/*.test.ts",
+        "!src/audio/testing/**",
+        "!src/audio/browser.ts",
+        "!src/audio/tone/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "only src/audio/browser.ts touches the browser: take a port instead",
+                  "document": "only src/audio/browser.ts touches the browser: take a port instead",
+                  "navigator": "only src/audio/browser.ts touches the browser: take a port instead",
+                  "setTimeout": "only src/audio/browser.ts touches the browser: take a port instead",
+                  "setInterval": "only src/audio/browser.ts touches the browser: take a port instead",
+                  "requestAnimationFrame": "only src/audio/browser.ts touches the browser: take a port instead",
+                  "performance": "only src/audio/browser.ts touches the browser: take a port instead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/core/**", "!src/core/**/*.test.ts", "!src/core/testing/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "core is headless: no DOM",
+                  "document": "core is headless: no DOM",
+                  "navigator": "core is headless: no DOM",
+                  "setTimeout": "core is headless: schedule through TransportPort",
+                  "setInterval": "core is headless: schedule through TransportPort",
+                  "performance": "core is headless: take time from a port",
+                  "console": "core is headless: return errors instead of logging"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

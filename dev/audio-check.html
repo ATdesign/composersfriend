@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Audio check: Composer's Friend</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        line-height: 1.45;
+      }
+      body {
+        max-width: 46rem;
+        margin: 1.5rem auto;
+        padding: 0 1rem;
+      }
+      h1 {
+        font-size: 1.3rem;
+      }
+      h2 {
+        font-size: 1rem;
+        margin: 1.4rem 0 0.4rem;
+      }
+      fieldset {
+        border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+        border-radius: 0.4rem;
+        margin: 0 0 0.8rem;
+        padding: 0.6rem 0.8rem;
+      }
+      legend {
+        font-weight: 600;
+        padding: 0 0.3rem;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+      }
+      button {
+        padding: 0.3rem 0.8rem;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem 1rem;
+        align-items: center;
+      }
+      .steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        list-style: none;
+        margin: 0.6rem 0 0;
+        padding: 0;
+      }
+      .steps li {
+        border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+        border-radius: 0.3rem;
+        padding: 0.25rem 0.6rem;
+      }
+      .steps li.playing {
+        background: #2f6fdb;
+        border-color: #2f6fdb;
+        color: #fff;
+      }
+      .steps button {
+        border: 0;
+        background: none;
+        color: inherit;
+        padding: 0;
+        cursor: pointer;
+      }
+      output {
+        font-variant-numeric: tabular-nums;
+      }
+      .note {
+        color: color-mix(in srgb, currentColor 65%, transparent);
+        font-size: 0.9rem;
+      }
+      pre {
+        white-space: pre-wrap;
+        font-size: 0.85rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Audio check</h1>
+    <p class="note">
+      A page for the developers: the sequencer core playing through the audio layer, with nothing
+      else around it. Click a chord to hear it; press Play for the loop.
+    </p>
+
+    <fieldset>
+      <legend>Sequencer</legend>
+      <div class="row">
+        <button id="play" type="button">Play</button>
+        <button id="stop" type="button">Stop</button>
+        <label>Tempo <input id="tempo" type="number" min="20" max="400" value="120" /></label>
+        <output id="player-state">stopped</output>
+      </div>
+      <ol id="steps" class="steps"></ol>
+    </fieldset>
+
+    <fieldset>
+      <legend>Sound</legend>
+      <div class="row">
+        <label><input id="sound-on" type="checkbox" checked /> Play sound</label>
+        <label>
+          Instrument
+          <select id="voice">
+            <option value="synth">Synth</option>
+            <option value="piano">Piano</option>
+          </select>
+        </label>
+        <output id="sound-state"></output>
+      </div>
+      <p id="credit" class="note"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>MIDI</legend>
+      <div class="row">
+        <label><input id="midi-on" type="checkbox" /> Use MIDI output</label>
+        <label>Output <select id="midi-output" disabled></select></label>
+        <output id="midi-state">off</output>
+      </div>
+    </fieldset>
+
+    <h2>What the page measures</h2>
+    <pre id="report">Nothing yet.</pre>
+
+    <script type="module" src="./audio-check.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Widgets: Composer's Friend</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css?family=Fira+Sans" rel="stylesheet" />
+    <style>
+      body {
+        font-family: 'Fira Sans', system-ui, sans-serif;
+        margin: 1.5rem auto;
+        max-width: 900px;
+        padding: 0 1rem;
+      }
+      h1 {
+        font-size: 1.3rem;
+      }
+      h2 {
+        background: #eee;
+        font-size: 1rem;
+        font-weight: normal;
+        margin: 1.2rem 0 0.6rem;
+        padding: 5px;
+      }
+      .note {
+        color: #666;
+        font-size: 0.9rem;
+      }
+      /* The sizes the first version gave its drawings, so that the two can be laid side by side. */
+      cf-circle-of-fifths {
+        margin: auto;
+        width: 596px;
+      }
+      cf-progression-map {
+        margin: auto;
+        width: 600px;
+      }
+      cf-progression-map.minor {
+        width: 750px;
+      }
+      cf-chord-builder {
+        margin: auto;
+        width: 784px;
+      }
+      cf-keyboard {
+        margin: auto;
+        width: 727px;
+      }
+      cf-fretboard {
+        margin: auto;
+        width: 711px;
+      }
+      #log {
+        font-size: 0.85rem;
+        white-space: pre-wrap;
+      }
+      .dark {
+        background: #1d1f24;
+        padding: 1rem;
+        --cf-paper: #1d1f24;
+        --cf-ink: #e8e8e8;
+        --cf-muted: #777;
+        --cf-accent: #ffb000;
+        --cf-ring: #e8e8e8;
+        --cf-ring-ink: #1d1f24;
+        --cf-tone: #9fd6ff;
+        --cf-root: #ffb000;
+        --cf-fretboard: #26303a;
+        --cf-nut: #55606b;
+        --cf-white-key: #e8e8e8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Widgets</h1>
+    <p class="note">
+      A page for the developers: every element of the library on one bus. Choose a key on the
+      circle, build a chord, click notes on the instruments.
+    </p>
+
+    <h2>Circle of Fifths</h2>
+    <cf-circle-of-fifths bus="main"></cf-circle-of-fifths>
+
+    <h2>Chord Progressions</h2>
+    <cf-progression-map id="map" bus="main"></cf-progression-map>
+
+    <h2>Chord Builder</h2>
+    <cf-chord-builder bus="main"></cf-chord-builder>
+
+    <h2>Keyboard</h2>
+    <cf-keyboard bus="main" range="C2-B5"></cf-keyboard>
+
+    <h2>Guitar</h2>
+    <cf-fretboard bus="main" tuning="E2A2D3G3B3E4"></cf-fretboard>
+
+    <h2>Bass</h2>
+    <cf-fretboard bus="main" variant="bass" tuning="E1A1D2G2" frets="16" string-spacing="27"></cf-fretboard>
+
+    <h2>What the elements announce</h2>
+    <pre id="log">Nothing yet.</pre>
+
+    <h2>On their own, and with another look</h2>
+    <p class="note">
+      These have no bus in common: each works alone. The dark ones are themed with CSS variables
+      set on the box around them.
+    </p>
+    <cf-fretboard id="alone" highlight="A C E" from-fret="5" to-fret="8"></cf-fretboard>
+    <cf-progression-map class="minor" key="F# minor"></cf-progression-map>
+    <div class="dark">
+      <cf-circle-of-fifths bus="dark" key="Eb major"></cf-circle-of-fifths>
+      <cf-keyboard bus="dark" range="C3-C5"></cf-keyboard>
+      <cf-fretboard bus="dark" frets="12"></cf-fretboard>
+    </div>
+
+    <script type="module" src="./widgets.ts"></script>
+  </body>
+</html>

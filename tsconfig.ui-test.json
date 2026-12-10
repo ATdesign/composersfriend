@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.ui-test.tsbuildinfo"
+  },
+  "include": [
+    "src/ui/**/*.test.ts",
+    "src/ui/testing/**/*.ts",
+    "src/app/testing/**/*.ts",
+    "src/app/**/*.test.ts",
+    "src/sax/**/*.test.ts"
+  ]
+}
