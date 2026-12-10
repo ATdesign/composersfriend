@@ -64,6 +64,7 @@ Both branches had a workflow file of the same name, which would have stopped the
 |---|---|
 | `/` | Version 2 of the application |
 | `/sax/` | Sax Player's Friend (added in P7) |
+| `/flute/` | Flute Player's Friend (added after the cut-over) |
 | `/legacy/` | The first version of the page |
 | `/js/composer-tools.js` | The old script, unchanged, for pages that load it from this site |
 | `/js/`, `/css/`, `/svg/`, `/images/` | What the old page and the old script load, at the addresses they always had |
@@ -75,6 +76,7 @@ Both branches had a workflow file of the same name, which would have stopped the
 
 - The application at `/`: choose a key, add chords, play, switch to the piano.
 - The sax app at `/sax/`: enter notes on the keyboard, play, and with a MIDI keyboard turn on MIDI input and record a take.
+- The flute app at `/flute/`, once it is published: the same, and the fingerings against a flute.
 - `/legacy/` still works.
 - A page of yours that loads `js/composer-tools.js` from this site still works.
 - MIDI with a real device, which has not been tried yet (see the plan, section 3.5).

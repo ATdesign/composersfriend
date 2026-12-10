@@ -40,7 +40,7 @@
         "tests/**",
         "!src/ui/**",
         "!src/app/**",
-        "!src/sax/**",
+        "!src/wind/**",
         "!src/core/theory/tonal-adapter.ts",
         "!src/audio/tone/tone-adapter.ts"
       ],
@@ -62,7 +62,7 @@
       }
     },
     {
-      "includes": ["src/ui/**", "src/app/**", "src/sax/**"],
+      "includes": ["src/ui/**", "src/app/**", "src/wind/**"],
       "linter": {
         "rules": {
           "style": {

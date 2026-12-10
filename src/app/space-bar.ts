@@ -1,5 +1,5 @@
 /**
- * The space bar starts and stops playback on the pages of both apps. This
+ * The space bar starts and stops playback on the page of every app. This
  * says where it must not: where it types or presses something.
  */
 

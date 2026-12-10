@@ -100,6 +100,20 @@ function pressSpace(target: EventTarget = document.body, repeat: boolean = false
 }
 
 describe('<cf-app>', () => {
+  it('links to the apps for the saxophone and for the flute, and marks itself as the place one is', async () => {
+    const { app } = await createRig();
+    const links = allInside<HTMLAnchorElement>(app, '.apps a');
+
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ["Sax Player's Friend", './sax/'],
+      ["Flute Player's Friend", './flute/'],
+    ]);
+    expect(inside<HTMLElement>(app, '.apps .here').textContent).toBe("Composer's Friend");
+    expect(inside<HTMLElement>(app, '.apps').getAttribute('aria-label')).toBe(
+      'The apps of this site',
+    );
+  });
+
   it('shows every part of the page, the bass folded away as before', async () => {
     const { app } = await createRig();
 
@@ -340,6 +354,105 @@ describe('<cf-app>', () => {
     await settled();
     expect(app.bus.highlights.shown()?.layer).toBe('scale');
     expect(lit()).toBe(scaleKeys);
+  });
+
+  describe('the chords on a staff', () => {
+    /** The staff on each card, in order. */
+    function staves(app: CfApp): HTMLElement[] {
+      return allInside<HTMLElement>(inside(app, 'cf-sequencer'), '.card cf-staff-chord');
+    }
+
+    function headYs(staff: HTMLElement): number[] {
+      return allInside(staff, '.head')
+        .map((head) => Number(head.getAttribute('cy')))
+        .sort((a, b) => b - a);
+    }
+
+    it('writes every chord on its card, on a grand staff, as the card names it', async () => {
+      const { app } = await createRig();
+
+      await addChord(app, 0, 'maj');
+      await addChord(app, 9, 'min7');
+
+      expect(staves(app)).toHaveLength(2);
+      // C, E and G of octave 3, then A, C, E and G above it.
+      expect(headYs(staves(app)[0] as HTMLElement)).toEqual([56, 52, 48]);
+      expect(headYs(staves(app)[1] as HTMLElement)).toEqual([46, 42, 38, 34]);
+      expect(staves(app).map((staff) => inside(staff, 'svg').getAttribute('aria-label'))).toEqual([
+        'Notation of C maj',
+        'Notation of A min7',
+      ]);
+      expect(allInside(staves(app)[0] as HTMLElement, '.staff-line')).toHaveLength(10);
+    });
+
+    it('writes the root as the key writes it: a flat in a key with flats, a sharp otherwise', async () => {
+      const { app, cardNames } = await createRig();
+      // The black key between A and B, and the major chord on it.
+      await addChord(app, 10, 'maj');
+      expect(cardNames()).toEqual(['A♯ maj']);
+      // A sharp, C double sharp and E sharp: three signs.
+      expect(allInside(staves(app)[0] as HTMLElement, '.accidental')).toHaveLength(3);
+      expect(headYs(staves(app)[0] as HTMLElement)).toEqual([46, 42, 38]);
+
+      await click(circleKey(app, 'F major'));
+
+      expect(cardNames()).toEqual(['B♭ maj']);
+      // B flat, D and F: one sign, and the heads one place higher than those of A sharp.
+      expect(allInside(staves(app)[0] as HTMLElement, '.accidental')).toHaveLength(1);
+      expect(headYs(staves(app)[0] as HTMLElement)).toEqual([44, 40, 36]);
+    });
+
+    it('follows the octave and the length that are set on the card', async () => {
+      const { app } = await createRig();
+      await addChord(app, 0, 'maj');
+      const card = inside<HTMLElement>(inside(app, 'cf-sequencer'), '.card');
+
+      await click(card.querySelector('[data-field="Octave"] .more') as Element);
+      expect(headYs(staves(app)[0] as HTMLElement)).toEqual([42, 38, 34]);
+
+      // From a half note down the ladder to an eighth: a filled head with a flag.
+      for (const _ of [1, 2, 3, 4]) {
+        await click(card.querySelector('[data-field="Length"] .less') as Element);
+      }
+      expect(allInside(staves(app)[0] as HTMLElement, '.flag')).toHaveLength(1);
+      expect(allInside(staves(app)[0] as HTMLElement, '.head.hollow')).toHaveLength(0);
+    });
+
+    it('gives the staves of all cards one frame, which grows when a chord goes beyond it', async () => {
+      const { app } = await createRig();
+      await addChord(app, 0, 'maj');
+      await addChord(app, 5, 'maj');
+      const frames = (): (string | null)[] =>
+        staves(app).map((staff) => inside(staff, 'svg').getAttribute('viewBox'));
+      expect(frames()).toEqual(['0 8 104 66', '0 8 104 66']);
+
+      // The second chord goes up two octaves: F5, A5 and C6.
+      const second = allInside<HTMLElement>(inside(app, 'cf-sequencer'), '.card')[1] as HTMLElement;
+      await click(second.querySelector('[data-field="Octave"] .more') as Element);
+      await click(second.querySelector('[data-field="Octave"] .more') as Element);
+
+      const [first, grown] = frames();
+      expect(grown).toBe(first);
+      expect(Number(grown?.split(' ')[1])).toBeLessThan(8);
+    });
+
+    it('stands four cards in a row on a full page, each with a staff across it that no card is lost in', async () => {
+      const { app } = await createRig();
+      (app.parentElement as HTMLElement).style.width = '900px';
+      for (const root of [0, 5, 7, 9, 2]) {
+        await addChord(app, root, 'maj');
+      }
+
+      const cards = allInside<HTMLElement>(inside(app, 'cf-sequencer'), '.card').map((card) =>
+        card.getBoundingClientRect(),
+      );
+      const staff = (staves(app)[0] as HTMLElement).getBoundingClientRect();
+      expect(new Set(cards.slice(0, 4).map((card) => Math.round(card.top))).size).toBe(1);
+      expect(cards[4]?.top).toBeGreaterThan(cards[0]?.top ?? Number.NaN);
+      expect(staff.width).toBeGreaterThan((cards[0]?.width ?? 0) * 0.85);
+      expect(staff.width).toBeGreaterThan(staff.height);
+      expect(staff.height).toBeLessThan(140);
+    });
   });
 
   describe('tunings', () => {

@@ -6,8 +6,10 @@
 
 import {
   type ChordPayload,
+  chordKind,
   formatKey,
   type Key,
+  type MidiNote,
   type PitchSpelling,
   parseKey,
   parseTuning,
@@ -72,6 +74,26 @@ export function keyInComments(comments: readonly string[]): Key | null {
     }
   }
   return null;
+}
+
+/** The lowest and the highest note that sounds in a run of chords; both null for no chords. */
+export interface NoteRange {
+  readonly lowest: MidiNote | null;
+  readonly highest: MidiNote | null;
+}
+
+const NO_NOTES: NoteRange = Object.freeze({ lowest: null, highest: null });
+
+/**
+ * The lowest and the highest note among the chords of a sequence, rests
+ * counted as the chords they would be. The staves on the cards of a sequence
+ * all make room for this range, so that they are one size.
+ */
+export function rangeOfChords(steps: readonly { readonly payload: ChordPayload }[]): NoteRange {
+  const notes = steps.flatMap((step) => chordKind.pitches(step.payload));
+  return notes.length === 0
+    ? NO_NOTES
+    : { lowest: Math.min(...notes), highest: Math.max(...notes) };
 }
 
 /** A way to name chords on cards that writes each root as the given spelling does: "B♭ maj" in F major. */

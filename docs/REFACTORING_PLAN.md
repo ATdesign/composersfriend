@@ -81,20 +81,22 @@ src/
     elements/    the elements
     testing/     helpers for the tests that run in a browser
   app/           Composer's Friend, the application: one element, <cf-app>,
-                 and the page parts both apps draw (frame, tuning menu, options)
-  sax/           Sax Player's Friend, the application: one element, <sf-app>
+                 and the page parts every app draws (frame, links, tuning menu, options)
+  wind/          the page of a wind instrument, shared, and the two apps made of it:
+                 Sax Player's Friend, <sf-app>, and Flute Player's Friend, <ff-app>
   index.ts       everything in one entry, for the script-tag bundle
 tests/
   legacy/        the old script as an oracle; parity tests
   e2e/           browser checks of the built site                     (P6)
 dev/             pages for checking by ear and by measurement (`npm run dev`)
 examples/        pages that use the library as an outside page would
-sax/             the page of Sax Player's Friend (the page of Composer's Friend is the root index.html)
+sax/, flute/     the pages of Sax Player's Friend and of Flute Player's Friend
+                 (the page of Composer's Friend is the root index.html)
 legacy/          the first version of the page; js/, css/ and svg/ hold what it loads
 scripts/         the step of the build that copies the old files into the site
 ```
 
-Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `sax` import all three, and `sax` takes the shared page parts from `app`.
+Dependency direction: `core` imports nothing outside itself, except that `core/theory` wraps `tonal`; `audio` and `ui` import `core`; `app` and `wind` import all three, and `wind` takes the shared page parts from `app`.
 
 Six mechanisms enforce this, so it cannot erode quietly:
 
@@ -102,7 +104,7 @@ Six mechanisms enforce this, so it cannot erode quietly:
 - A lint rule bans the same globals in `core`.
 - A lint rule allows `tonal` to be imported by one file only, `src/core/theory/tonal-adapter.ts`.
 - A lint rule allows `tone` to be imported by one file only, `src/audio/tone/tone-adapter.ts`.
-- A lint rule allows `lit` to be imported in the view folders only: `src/ui`, `src/app` and `src/sax`.
+- A lint rule allows `lit` to be imported in the view folders only: `src/ui`, `src/app` and `src/wind`.
 - In `audio`, a lint rule allows the browser's globals in `browser.ts` and the Tone adapter only. Everything else takes what it needs as a port, and is tested without a browser.
 
 ### 3.2 Open ends
@@ -278,7 +280,7 @@ Not built: saving the sequence between visits; an automated end-to-end test of t
 
 ### 3.8 The sax app
 
-Built in P7. Source: `src/sax/`, `src/core/instruments/fingering.ts`, `src/audio/midi/midi-input.ts`, and in `src/ui` the two new elements and the additions to the sequencer view. The page is `sax/index.html`; the built site has it under `/sax/`.
+Built in P7. Source: `src/wind/` (it was `src/sax/` until the flute came, section 3.9), `src/core/instruments/fingering.ts` and `alto-saxophone.ts` (the alto's table has a file of its own since the flute came), `src/audio/midi/midi-input.ts`, and in `src/ui` the two new elements and the additions to the sequencer view. The page is `sax/index.html`; the built site has it under `/sax/`.
 
 - **Fingering chart, the model.** A chart belongs to an instrument and knows the fingering of every note it has, and how far its written notes lie from the notes that sound. The alto saxophone's is the table of the first version: 33 written notes from A sharp 3 to F sharp 6, the keys of each hand by their numbers in the drawing. Notes are written pitches throughout.
 - **`<cf-fingering-chart pitch="C#5">`** draws the 23 keys and fills the ones that are pressed. The outlines are those of the first version's drawing, copied by a script into a typed table. A note the instrument has not got draws the whole chart faint.
@@ -295,7 +297,7 @@ Built in P7. Source: `src/sax/`, `src/core/instruments/fingering.ts`, `src/audio
 | The fingering chart is an SVG document inside the script | The keys are a typed table, drawn by code |
 | Notation needs the VexFlow library | A small element of the library draws the one note it has to |
 | A click on a key selects it, a second click only deselects it | Every click on a key is a note |
-| A note outside the saxophone's range is ignored without a word | Its chart is drawn faint, with the note named, and nothing is added |
+| A note outside the saxophone's range is ignored without a word | Its chart is shown with every key grey, as the first version drew a note it had no fingering for, with the note named; nothing is added |
 | A note just added shows the same fingering three times | The charts show it with the note before it and the first one after it |
 | Each recorded note is written into the sequence as it is played, and its length is corrected afterwards | The take is shown while it is played and written once, on the grid, when recording stops |
 | Without MIDI input, Record opens an alert | The reason stands beside the controls, and goes when MIDI input is on |
@@ -305,7 +307,67 @@ Built in P7. Source: `src/sax/`, `src/core/instruments/fingering.ts`, `src/audio
 
 Checked in a browser on 2026-12-10 against the built site: the sax page at `/sax/` (enter notes on the keyboard, the cards and the three charts with their staves, play and stop, the charts following the playhead, MIDI input refused by that browser and saying so), every note value and rest of the staff element side by side, and the page of Composer's Friend at `/` after the shared parts were moved. No error in the console.
 
-Not verified: MIDI input with a real keyboard, and so a real take (that browser refuses MIDI access; takes are covered by tests with a stand-in keyboard); the program change on a real device. Not built: recording from the on-screen keyboard; a clef other than the treble clef, or beams, in the staff element; a chart for another saxophone (the model takes any chart, the drawing is the alto's); a link from the old sax repository's page to this one.
+Not verified: MIDI input with a real keyboard, and so a real take (that browser refuses MIDI access; takes are covered by tests with a stand-in keyboard); the program change on a real device. Not built: recording from the on-screen keyboard; a clef other than the treble clef, or beams, in the staff element; a chart for another saxophone (the model takes any chart; since the flute came, section 3.9, the element wants a drawing with a chart that is not the library's); a link from the old sax repository's page to this one.
+
+**What P7 lost, and when it came back.** P7 rebuilt the sax app from its script, its page and its chart drawing, and did not read its stylesheet or the whole of its card template. Five things that only those two held were lost without being noticed, and so without being listed above as changes. The owner found the first on 2026-12-10, and reading the stylesheet then found the rest:
+
+| The first version | P7, by oversight | Since 2026-12-10 |
+|---|---|---|
+| A pressed key is filled pink (`#ea3c85`) for the left hand and green (`#37d873`) for the right | Every pressed key black | The two colours, as `--cf-left-hand` and `--cf-right-hand` |
+| A note without a fingering fills every key grey (`#777`) | The chart drawn faint | Grey, as `--cf-out-of-range` |
+| The chart of the note itself is 200 pixels wide in a pink frame; those of the note before and after are 150 wide and paler | Three equal charts of 110 pixels | The sizes, the frame and the paleness of the first version |
+| Every card shows its note on a staff | The note's name only | A staff on every card |
+| A card names its note "(alto sax) A#4" | "A♯4" | "(alto sax) A♯4": the note is the saxophone's, not the one that sounds |
+
+All five are in the shared chart element and the shared page, so the flute has them too. Tests hold the colours by their values, the sizes, the frame and the staves on the cards.
+
+### 3.9 The flute app, and the page wind instruments share
+
+Built on 2026-12-10, after the cut-over. Source: `src/wind/`, `src/core/instruments/concert-flute.ts`, `src/ui/geometry/flute-chart-keys.ts`. The page is `flute/index.html`; the built site has it under `/flute/`.
+
+- **One page for wind instruments.** What the sax app did is now `WindApp`, which knows no instrument. An instrument is a short description (`WindInstrument`): which app of the site its page is and what the page is called, its chart, its name, its key, the sound a MIDI device is asked for, the range of the page's keyboard, how wide its chart is shown, how a card says whose note it holds, and what the About section says. `<sf-app>` and `<ff-app>` are that page with one description each. A third instrument is a chart, a drawing and a description, and for its page an entry in the list of the site's apps, an entry file with its tag, an HTML page and a line in the build.
+- **A transposing instrument or one in C.** The page keeps its two sides, written and sounding, for every instrument. For an instrument in C they say the same, and the headings then do not name a key: "Keyboard Entry", not "Keyboard Entry: Concert Key (C)".
+- **Charts and drawings are apart.** A fingering chart is music and lives in the core, one file for each instrument, with an id; `fingering-charts.ts` lists them. The drawing of an instrument's keys is a table in `src/ui/geometry`, found by the chart's id. `<cf-fingering-chart instrument="concert-flute">` takes the id; a page with an instrument of its own hands over a chart and a drawing.
+- **The flute's chart** is the standard chart of the Boehm flute in C with a closed G sharp and a C foot: 37 notes from C4 to C7, fifteen keys. The file says what a player should know of its choices: B flat is "one and one"; the right little finger's E flat key is up for the two lower Ds and the top three notes; the octaves from E to C sharp are fingered alike.
+- **How the chart was made sure of.** Five compilations were made independently, each from another family of published charts (the Woodwind Fingering Guide; the charts of Yamaha, Trevor James, Gemeinhardt and Jupiter; teaching charts; reference works; and a free choice with a check of each fingering against the acoustics). They agreed on every note from C4 to C7. Nine further readings, three for each register, were asked to find mistakes against charts they looked up themselves, and found none. A test holds the chart against a second copy of it in flautists' notation.
+- **The drawing** shows the flute as most charts do and as its player sees it: lying, the head joint off to the left, the six finger keys as large circles in a row, the thumb's keys below, the trill keys between the right-hand fingers, the foot keys at the right end. It was made for this library, chosen from three drafts.
+- **The two hands in two colours.** A pressed key is filled in the colour of its hand, on the flute as on the saxophone (see the end of section 3.8 for where the colours come from).
+- **The note on every card.** `<cf-sequencer>` takes a picture for its cards from the page, and the page of a wind instrument gives the note on a staff. Cards with a picture get more room, four to a row on a full page. The staff on a card is a wide one (`<cf-staff-note wide>`): its lines run across the card with the note in their middle, at one modest size. A first attempt let the staff grow with the card, which left every card huge and mostly empty.
+- **Double sharps.** The raised seventh of a minor key with many sharps is a double sharp: the G of G sharp minor is an F with a cross before it. The staff used to draw a single sharp there, which read as F sharp.
+- **The staff makes room.** The flute's top C lies five ledger lines above the staff, as flute music writes it. `<cf-staff-note>` takes the lowest and highest note it has to hold, and the page gives all three staves the range of the instrument, so they are one size.
+- **Links between the apps.** Every page has, under its title, the three apps of the site with the one it is marked. Each page knows where the site's start is as seen from itself.
+
+| Before | Now |
+|---|---|
+| The sax app is one element with the alto saxophone written into it | One page for wind instruments; the instrument is data |
+| The fingering chart element draws the alto saxophone, whatever chart it is given | It draws the instrument of the chart, or says that it has no drawing for it |
+| The staff has room for notes up to about G6 | It makes room for the range it is told |
+| A visitor of one app has no way to the others | Every page links to all three |
+| A note the instrument has not got is written on the staff, and far outside the staff's frame it loses its head | It is named under its grey chart; the staff holds the instrument's notes only |
+| A key chosen on the circle before the sound has loaded never reaches the keyboard and the guitar | What was chosen is passed on once when the page is built |
+| A key that is not on the circle (G flat major, from imported text) is respelled for the sounding side of an instrument in C | An instrument in C sounds in the written key as it is written |
+
+Checked in a browser on 2026-12-10: the flute page and the sax page on the dev server (notes entered on the keyboard, the cards with their staves, the three charts in the two colours with the middle one framed, the top C on its five ledger lines) and the three drafts of the drawing side by side.
+
+**Reviewed before it was committed.** Seven readers went through the change, each from one side (the flute's data end to end, the shared page, the changed elements, the tests, what was left behind, the page as a person meets it, the request itself), and each thing they reported was handed to another reader to refute. Twenty reports held and six were refuted; six more could not be handed on and were checked by hand, three of them repeats. Everything that held is fixed: the three rows above, the double sharp, the staff's frame for a top B or E that a key writes one place higher, tests that tie each flute key's outline to its place, and smaller things.
+
+Not verified: the chart by a flautist on a flute; the page with a real MIDI keyboard; the program change (73, the flute of General MIDI) on a real device. Not built: the low B of a flute with a B foot and the notes above C7, where published charts differ among themselves; the other ways to finger B flat, and trill fingerings; the piccolo and the other flutes.
+
+### 3.10 Chords on a staff
+
+Built on 2026-12-10. Source: `src/core/theory/chord-notes.ts`, `src/ui/geometry/staff-chord-geometry.ts`, `src/ui/elements/cf-staff-chord.ts`. Every chord card of Composer's Friend now shows its chord in notation, as every note card of the wind pages shows its note.
+
+- **`<cf-staff-chord root="Bb" quality="maj7" octave="3" length="1/2">`** writes one chord, or a rest, with its length. It is put on the cards through the same hook the wind pages use for their notes (`cardPicture` of `<cf-sequencer>`).
+- **A grand staff.** Chords live around middle C and below it: a new chord starts in octave 3, which on a treble staff alone would hang on four ledger lines. So the chord staff has the treble and the bass staff, drawn close with only middle C between them. Every note then has one place on one ladder of lines and spaces, and a chord that reaches across both staves needs no special case.
+- **Every tone on its own letter.** The chord table says how far each tone lies above the root in semitones, which is all sound needs. `chordNotes` says which interval each distance is, and writes the tone on the letter that interval asks for, counted from the root as the root is named: the third of C sharp major is E sharp, the seventh of C diminished seven is B double flat. A chord so keeps its shape on the staff, thirds on thirds, on any root. A test holds the written notes against the sounding ones for all 24 qualities on every root.
+- **The root is written as the card names it**, which is as the key on the bus spells it. The black key between A and B gives "A♯ maj" with A sharp, C double sharp and E sharp in C major, and "B♭ maj" with B flat, D and F in F major.
+- **How a chord is laid out**, by the usual rules of notation: all heads on one stem, which points away from the note farthest from the middle line of the staff the chord mostly lies on; of two notes a second apart the upper stands right of the stem and the lower left; sharps and flats stand in columns before the heads, placed from the outside in (the top note's sign nearest, then the bottom note's, the ones between further left), so that no two touch; a dotted chord has a dot for each note, each in a space of its own.
+- **One frame for all cards.** The page tells every staff the lowest and the highest note of the whole sequence, so all cards are one size, and the frame grows only when a chord goes beyond the two staves. A staff used alone makes room for its own chord.
+- **The chord player is as wide as the page now**, so that four cards with a staff stand in a row, as on the wind pages.
+
+Checked in a browser on 2026-12-10 on the dev server: chords of several kinds side by side on their cards and enlarged (a triad, sharps in columns, flats and a double flat, a thirteenth across both staves, seconds on both sides of the stem, flags, dots, whole notes).
+
+Not verified: by a second reader. The layout rules were checked against engraving practice by the author only; the tests hold what was decided (among them: no two signs overlap for any chord of the table, and a shared frame holds every chord with its stem), not that the decisions are the best ones. Not built: a staff in the chord builder; a choice of treble staff alone, an octave up, as guitar music is written; a key signature (each chord carries its own sharps and flats); inversions and open voicings, since a chord sounds, and is written, in close position from its root.
 
 ## 4. The sequencer core
 
@@ -397,6 +459,8 @@ Each phase ends with typecheck, lint and tests green. Sizes are relative.
 | **P5 Widgets** | Lit elements for fretboard, keyboard, circle of fifths, progression maps and chord builder, all drawn by code and themed with CSS variables | L | Each widget works alone from a script tag; two instances on a page do not interfere; side-by-side screenshots match the old drawings. *Done on 2026-12-09: section 3.6. "From a script tag" waits for the P6 bundle; the elements work alone from a module import.* |
 | **P6 App and cut-over** | Sequencer view (cards, timeline, drag to reorder), demo app, removal of the old libraries, build outputs, deployment | L | The new app does everything the old one did; the live site is switched (section 8). *Built on 2026-12-09: section 3.7. The live site was switched by the owner on 2026-12-10; [CUT_OVER.md](CUT_OVER.md) is the record of it. The old libraries stay as long as the old page does.* |
 | **P7 Sax app** | Fingering-chart instrument, note sequencer with parts and recording, MIDI input, notation | M | The sax app runs from this repository on the shared library with no copied library code. *Done on 2026-12-10: section 3.8. MIDI input has not been tried with a real keyboard. The sibling repository is untouched.* |
+| **P8 Flute app** | The concert flute: its fingering chart and a drawing of its keys, the page shared by wind instruments, links between the apps | S | The flute app runs beside the sax app on one shared page, with a chart checked against published charts. *Done on 2026-12-10: section 3.9. Not tried on a real flute by a player, nor with a MIDI keyboard.* |
+| **P9 Chords on a staff** | Chord cards show their chord in notation: spelling of chord tones, a grand staff, the layout of a chord | S | Every chord of the table is written correctly on its card. *Done on 2026-12-10: section 3.10. Reviewed by the author only.* |
 
 P3 and P4 are independent of each other and can run in parallel after P2. P5 needs P1 and P3. P7 needs P6 only for the shared sequencer view.
 
@@ -416,14 +480,15 @@ P3 and P4 are independent of each other and can run in parallel after P2. P5 nee
 | Widgets | The geometry of each drawing, against numbers measured on the old drawings | Vitest, Node, no browser |
 | Widgets | Each element in a real browser: what it draws, what a click does, two instances side by side | Vitest browser mode, with Playwright driving an installed browser (Edge on Windows, Chrome elsewhere) |
 | Sequencer view and app | Each in a real browser; the app with an audio engine that makes no sound and a clock the test moves | Vitest browser mode |
-| Sax app | In a real browser, with the same silent audio engine and a stand-in MIDI keyboard a test plays on | Vitest browser mode |
-| Built site | Both applications, the old page, the old script and a page that loads only the script-tag bundle | Once, by script, in a browser (2026-12-09, the sax page on 2026-12-10). Not automated |
+| Wind apps | In a real browser, with the same silent audio engine and a stand-in MIDI keyboard a test plays on. What every such page does is tested through the sax app; the flute app's tests hold what is its own | Vitest browser mode |
+| Fingering charts | Every chart against its drawing (each key a fingering presses is drawn); the flute's whole chart against a second copy written in flautists' notation | Vitest, Node |
+| Built site | Composer's Friend and the sax app, the old page, the old script and a page that loads only the script-tag bundle | Once, by script, in a browser (2026-12-09, the sax page on 2026-12-10). The flute page has been opened on the dev server and from a local build (section 3.9). Not automated |
 
-Coverage thresholds apply to `src/core`, `src/audio`, `src/ui`, `src/app` and `src/sax` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
+Coverage thresholds apply to `src/core`, `src/audio`, `src/ui`, `src/app` and `src/wind` (95% statements, 90% branches). In `src/audio` the two files that need a browser are left out: the Tone adapter and the browser wiring. The model-based sequencer test is the one aimed at the state bugs: it explores orderings no hand-written test would.
 
 ## 8. Build and deployment
 
-- **Outputs** (`npm run build`, into `dist/`): the two applications, Composer's Friend at the root and the sax app under `sax/`; under `lib/` the library as ES modules (`core.js`, `ui.js`, `audio.js`, and `composers-friend.js` for everything), type declarations, and `composers-friend.iife.js`, one file with Tone.js inside for a single script tag. There is no stylesheet: every element carries its own styles. The type declarations are written but have not been tried from an outside TypeScript project.
+- **Outputs** (`npm run build`, into `dist/`): the three applications, Composer's Friend at the root, the sax app under `sax/` and the flute app under `flute/`; under `lib/` the library as ES modules (`core.js`, `ui.js`, `audio.js`, and `composers-friend.js` for everything), type declarations, and `composers-friend.iife.js`, one file with Tone.js inside for a single script tag. There is no stylesheet: every element carries its own styles. The type declarations are written but have not been tried from an outside TypeScript project.
 - **Sizes** (minified, and gzipped), after P7: the code both application pages share 150 KB (51 KB), with 6 KB for the page of Composer's Friend and 9 KB for the sax page on top, plus the audio file 243 KB (62 KB), which is fetched apart; the script-tag bundle 419 KB (123 KB); the core with `tonal` 73 KB (21 KB).
 - **The live site is built and published from `master` by a workflow**, `.github/workflows/pages.yml`, on every push to that branch, since the cut-over of 2026-12-10. Before that it was the repository root on `master`, served by GitHub Pages with no build.
 - **The cut-over was done in this order** (the record of it, with how to go back, is in [CUT_OVER.md](CUT_OVER.md)):
@@ -452,7 +517,7 @@ Coverage thresholds apply to `src/core`, `src/audio`, `src/ui`, `src/app` and `s
 | The page asks Google Fonts for Fira Sans, as the old page does | Kept as it was. Without the font the text falls back to the system's sans-serif |
 | The deploy workflow has never run | Closed on 2026-12-10: it built and published the site at the cut-over |
 | Visual drift when SVG assets are redrawn by code | Screenshot comparison against the old drawings before the old files are deleted |
-| The two apps fork again | One repository and one library, both apps built from it, no copied files |
+| The apps fork again | One repository and one library, all three apps built from it, no copied files |
 
 ## 10. Sources
 

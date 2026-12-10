@@ -1,5 +1,5 @@
 /**
- * The options for sound and MIDI, as both apps show them: whether the page
+ * The options for sound and MIDI, as every app shows them: whether the page
  * sounds and with which instrument, and for MIDI a switch, a menu of the
  * devices and a line that says how things stand.
  *
@@ -135,7 +135,7 @@ export function midiOptions(option: MidiOption): TemplateResult {
   `;
 }
 
-/** MIDI output as the options of both apps show it. */
+/** MIDI output as the options of every app show it. */
 export function midiOutputOption(midi: {
   readonly state: { get(): MidiState };
   turnOn(): void;

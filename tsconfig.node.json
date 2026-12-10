@@ -11,5 +11,5 @@
     "tests/**/*.ts",
     "*.config.ts"
   ],
-  "exclude": ["src/ui/**", "src/app/**", "src/sax/**"]
+  "exclude": ["src/ui/**", "src/app/**", "src/wind/**"]
 }

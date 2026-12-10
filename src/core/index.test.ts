@@ -71,6 +71,7 @@ describe('the public surface of the core', () => {
         // Theory
         'CIRCLE_OF_FIFTHS',
         'TUNING_PRESETS',
+        'chordNotes',
         'createKey',
         'diatonicChords',
         'findScaleType',
@@ -125,6 +126,9 @@ describe('the public surface of the core', () => {
         'wholeNotesToSeconds',
         // Fingering charts
         'ALTO_SAXOPHONE',
+        'CONCERT_FLUTE',
+        'FINGERING_CHARTS',
+        'fingeringChartNamed',
         'fingeringOf',
         'fingeringRange',
         'soundingPitch',

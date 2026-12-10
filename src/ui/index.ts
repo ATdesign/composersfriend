@@ -18,6 +18,7 @@ import { CfFretboard } from './elements/cf-fretboard.ts';
 import { CfKeyboard } from './elements/cf-keyboard.ts';
 import { CfProgressionMap } from './elements/cf-progression-map.ts';
 import { CfSequencer } from './elements/cf-sequencer.ts';
+import { CfStaffChord } from './elements/cf-staff-chord.ts';
 import { CfStaffNote } from './elements/cf-staff-note.ts';
 
 export { BusElement, onPress } from './bus-element.ts';
@@ -28,6 +29,8 @@ export type { RangeDetail } from './elements/cf-fretboard.ts';
 export type { ChordPickDetail } from './elements/cf-progression-map.ts';
 export type { SequenceImportDetail, StepField } from './elements/cf-sequencer.ts';
 export type { PickDetail } from './elements/instrument-element.ts';
+export type { ChartDrawing, ChartKey, ChartLine } from './geometry/chart-drawing.ts';
+export { drawingOf } from './geometry/chart-drawings.ts';
 export { noteText } from './note-text.ts';
 export { sharedBus } from './shared-bus.ts';
 export {
@@ -38,6 +41,7 @@ export {
   CfKeyboard,
   CfProgressionMap,
   CfSequencer,
+  CfStaffChord,
   CfStaffNote,
 };
 
@@ -50,6 +54,7 @@ const ELEMENTS: Readonly<Record<string, CustomElementConstructor>> = {
   'cf-keyboard': CfKeyboard,
   'cf-progression-map': CfProgressionMap,
   'cf-sequencer': CfSequencer,
+  'cf-staff-chord': CfStaffChord,
   'cf-staff-note': CfStaffNote,
 };
 
@@ -77,6 +82,7 @@ declare global {
     'cf-keyboard': CfKeyboard;
     'cf-progression-map': CfProgressionMap;
     'cf-sequencer': CfSequencer;
+    'cf-staff-chord': CfStaffChord;
     'cf-staff-note': CfStaffNote;
   }
 }

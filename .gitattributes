@@ -5,3 +5,5 @@
 *.ts text eol=lf linguist-vendored=false
 *.json text eol=lf
 *.yml text eol=lf
+# The build script is checked by the formatter too, which wants LF
+*.mjs text eol=lf

@@ -30,7 +30,7 @@ export default defineConfig({
         test: {
           name: 'ui',
           environment: 'node',
-          include: ['src/ui/**/*.test.ts', 'src/app/**/*.test.ts', 'src/sax/**/*.test.ts'],
+          include: ['src/ui/**/*.test.ts', 'src/app/**/*.test.ts', 'src/wind/**/*.test.ts'],
           exclude: ['src/**/*.browser.test.ts'],
         },
       },
@@ -40,7 +40,7 @@ export default defineConfig({
           include: [
             'src/ui/**/*.browser.test.ts',
             'src/app/**/*.browser.test.ts',
-            'src/sax/**/*.browser.test.ts',
+            'src/wind/**/*.browser.test.ts',
           ],
           browser: {
             enabled: true,
@@ -66,7 +66,7 @@ export default defineConfig({
         'src/audio/**/*.ts',
         'src/ui/**/*.ts',
         'src/app/**/*.ts',
-        'src/sax/**/*.ts',
+        'src/wind/**/*.ts',
       ],
       // The last three need a browser or Tone.js: they are checked on the audio check page.
       exclude: [
@@ -76,7 +76,8 @@ export default defineConfig({
         'src/ui/testing/**',
         'src/app/testing/**',
         'src/app/main.ts',
-        'src/sax/main.ts',
+        'src/wind/sax.ts',
+        'src/wind/flute.ts',
         'src/audio/index.ts',
         'src/audio/browser.ts',
         'src/audio/tone/**',
@@ -86,7 +87,7 @@ export default defineConfig({
         'src/audio/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
         'src/ui/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
         'src/app/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
-        'src/sax/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
+        'src/wind/**': { statements: 95, branches: 90, functions: 95, lines: 95 },
       },
     },
   },

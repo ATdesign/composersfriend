@@ -15,28 +15,30 @@ import {
   type MidiNote,
   type NoteLetter,
   type PitchSpelling,
+  pitchClassOf,
   type SpelledNote,
   spellNoteIn,
+  styleSpelling,
 } from '../../core/index.ts';
-import { FLAT, type Glyph, SHARP, TREBLE_CLEF } from './glyphs.ts';
+import { DOUBLE_SHARP, FLAT, type Glyph, SHARP, TREBLE_CLEF } from './glyphs.ts';
 import type { Box } from './keyboard-geometry.ts';
 
-/** The size of the drawing. */
+/** The size of the drawing, where no range of notes asks for more room (see staffFrame). */
 export const STAFF_NOTE_WIDTH = 64;
 export const STAFF_NOTE_HEIGHT = 60;
 
 /** Half the distance between two lines: one step from a line to the space beside it. */
-const STEP = 2;
+export const STEP = 2;
 /** The y of the top line, the F of the fifth octave. */
 const TOP_LINE_Y = 22;
 /** Where the lines start and end, and the x of the middle of a note head. */
 export const STAFF_LEFT = 2;
 export const STAFF_RIGHT = 62;
-const NOTE_X = 44;
+export const NOTE_X = 44;
 /** A note head: half its width and half its height, before it is tilted. */
 export const HEAD_RX = 2.6;
 export const HEAD_RY = 1.8;
-const STEM_STEPS = 7;
+export const STEM_STEPS = 7;
 /** The glyphs come from a drawing whose staff lines lie 3.2125 apart; here they lie four apart. */
 export const GLYPH_SCALE: number = (2 * STEP) / 3.2125;
 
@@ -64,6 +66,58 @@ export function staffStep(note: SpelledNote): number {
 /** The y of a place on the staff. */
 export function stepY(step: number): number {
   return TOP_LINE_Y + step * STEP;
+}
+
+/** The part of the drawing that is shown: its top edge, and how high it is. */
+export interface StaffFrame {
+  readonly top: number;
+  readonly height: number;
+}
+
+/** The room kept above the head of the highest note, for a flat before it, and below that of the lowest. */
+const ROOM_ABOVE = 9;
+const ROOM_BELOW = 14;
+
+const FLATS: PitchSpelling = styleSpelling('flats');
+const SHARPS: PitchSpelling = styleSpelling('sharps');
+
+/** The white keys a key can write one place higher, with a flat: B as C flat, E as F flat. */
+const WRITTEN_HIGHER: ReadonlySet<number> = new Set([4, 11]);
+/**
+ * The white keys a key can write one place lower: C and F as B sharp and E
+ * sharp, and D, G and A as the double sharps that the raised notes of minor
+ * keys with many sharps are.
+ */
+const WRITTEN_LOWER: ReadonlySet<number> = new Set([0, 2, 5, 7, 9]);
+
+/** The highest place on the staff a note is ever written at, whatever the key. */
+export function highestStepOf(pitch: MidiNote): number {
+  // A black key is highest as a flat, and that sign stands tall.
+  const step = staffStep(spellNoteIn(FLATS, pitch));
+  return WRITTEN_HIGHER.has(pitchClassOf(pitch)) ? step - 1 : step;
+}
+
+/** The lowest place on the staff a note is ever written at, whatever the key. */
+export function lowestStepOf(pitch: MidiNote): number {
+  const step = staffStep(spellNoteIn(SHARPS, pitch));
+  return WRITTEN_LOWER.has(pitchClassOf(pitch)) ? step + 1 : step;
+}
+
+/**
+ * The frame of the drawing. Left to itself it has room for the notes around
+ * the staff, about from A3 to G6. A page that writes an instrument's notes on
+ * several staves side by side names the lowest and the highest note the
+ * instrument has, and every staff then gets the same frame, one that holds
+ * them all however a key spells them: the flute's high C lies five ledger
+ * lines above the staff.
+ */
+export function staffFrame(lowest: MidiNote | null, highest: MidiNote | null): StaffFrame {
+  const top = highest === null ? 0 : Math.min(0, stepY(highestStepOf(highest)) - ROOM_ABOVE);
+  const bottom =
+    lowest === null
+      ? STAFF_NOTE_HEIGHT
+      : Math.max(STAFF_NOTE_HEIGHT, stepY(lowestStepOf(lowest)) + ROOM_BELOW);
+  return { top, height: bottom - top };
 }
 
 /** The y of each of the five lines, from the top. */
@@ -156,25 +210,43 @@ export interface WrittenNote {
   /** Where each flag starts on the stem, and which way the stem points: 1 for down, -1 for up. */
   readonly flags: readonly { readonly x: number; readonly y: number }[];
   readonly stemDirection: 1 | -1;
-  /** The sharp or flat before the head, or null for a natural note. */
-  readonly accidental: ScaledGlyph | null;
+  /**
+   * The signs before the head, the one nearest the head first: none for a
+   * natural note, a sharp or a flat, a double sharp, or two flats side by side.
+   */
+  readonly accidentals: readonly ScaledGlyph[];
   /** The middle of the dot behind the head, or null. */
   readonly dot: { readonly x: number; readonly y: number } | null;
 }
 
-function accidentalOf(note: SpelledNote, headY: number): ScaledGlyph | null {
-  if (note.alteration === 0) {
-    return null;
+/** The part of a flat that sits on the line or in the space of its note: its belly, this far under its top. */
+export const FLAT_ANCHOR = 6.55;
+
+/**
+ * The signs that write an alteration: a sharp for one semitone up and a
+ * double sharp for two (three would be both); as many flats as it goes down.
+ * A minor key with many sharps writes its raised seventh as a double sharp:
+ * the G of G sharp minor is an F with a double sharp, and has to look it.
+ */
+export function signsOf(alteration: number): readonly Glyph[] {
+  if (alteration < 0) {
+    return Array.from({ length: -alteration }, () => FLAT);
   }
-  const glyph = note.alteration > 0 ? SHARP : FLAT;
-  // The part of the sign that sits on the line: the middle of a sharp, the belly of a flat.
-  const anchor = note.alteration > 0 ? glyph.height / 2 : 6.55;
-  return {
-    glyph,
-    x: NOTE_X - HEAD_RX - 1.5 - glyph.width * GLYPH_SCALE,
-    y: headY - anchor * GLYPH_SCALE,
-    scale: GLYPH_SCALE,
-  };
+  return [
+    ...Array.from({ length: Math.floor(alteration / 2) }, () => DOUBLE_SHARP),
+    ...Array.from({ length: alteration % 2 }, () => SHARP),
+  ];
+}
+
+function accidentalsOf(note: SpelledNote, headY: number): readonly ScaledGlyph[] {
+  let right = NOTE_X - HEAD_RX - 1.5;
+  return signsOf(note.alteration).map((glyph) => {
+    const x = right - glyph.width * GLYPH_SCALE;
+    right = x - 0.6;
+    // A sharp sits with its middle on the place of the note, a flat with its belly.
+    const anchor = glyph === FLAT ? FLAT_ANCHOR : glyph.height / 2;
+    return { glyph, x, y: headY - anchor * GLYPH_SCALE, scale: GLYPH_SCALE };
+  });
 }
 
 /**
@@ -210,7 +282,7 @@ export function writtenNote(
       y: stemEnd - stemDirection * index * 3,
     })),
     stemDirection,
-    accidental: accidentalOf(note, y),
+    accidentals: accidentalsOf(note, y),
     // A dot never sits on a line: beside a head on a line it moves up into the space.
     dot: value.dotted ? { x: NOTE_X + HEAD_RX + 2.5, y: step % 2 === 0 ? y - STEP : y } : null,
   };

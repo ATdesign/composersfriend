@@ -46,9 +46,21 @@ export function readTonalPitch(name: string): SpelledPitch {
   return pitch;
 }
 
+/**
+ * The distance from the root of a chord to one of its tones. Chords have
+ * what the major and minor scales lack: the diminished and the augmented
+ * fifth (d and A), the diminished seventh, and the tones beyond the octave.
+ */
+export type ChordInterval = DiatonicInterval | '5d' | '5A' | '7d' | '9M' | '11P' | '13M';
+
 /** The pitch an interval above the given one, written on the letter the interval asks for. */
-export function pitchAbove(pitch: SpelledPitch, interval: DiatonicInterval): SpelledPitch {
+export function pitchAbove(pitch: SpelledPitch, interval: ChordInterval): SpelledPitch {
   return readTonalPitch(Note.transpose(formatSpelledPitch(pitch), interval));
+}
+
+/** How many semitones an interval spans: 7 for a perfect fifth, 14 for a major ninth. */
+export function intervalSemitones(interval: ChordInterval): number {
+  return Interval.get(interval).semitones;
 }
 
 function toneOf(intervalName: string): ScaleToneData {

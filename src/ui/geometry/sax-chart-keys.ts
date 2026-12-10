@@ -7,23 +7,13 @@
  * units of that drawing, which is 66.885 wide and 139.01 high.
  */
 
-/** One key: the hand that presses it, its number within the hand, and its outline. */
-export interface ChartKey {
-  readonly hand: 'left' | 'right';
-  readonly number: number;
-  /** SVG path data. */
-  readonly d: string;
-  /** The six numbers of an SVG matrix() that puts the path in place. */
-  readonly matrix: readonly [number, number, number, number, number, number];
-  /** The width of the outline, in the units of the path before the matrix. */
-  readonly strokeWidth: number;
-}
+import type { ChartDrawing, ChartKey, ChartLine } from './chart-drawing.ts';
 
-export const SAX_CHART_WIDTH = 66.885;
-export const SAX_CHART_HEIGHT = 139.01;
+const SAX_CHART_WIDTH = 66.885;
+const SAX_CHART_HEIGHT = 139.01;
 
 /** The keys, the left hand first, each hand in the order of its numbers. */
-export const SAX_CHART_KEYS: readonly ChartKey[] = [
+const SAX_CHART_KEYS: readonly ChartKey[] = [
   {
     hand: 'left',
     number: 1,
@@ -188,6 +178,14 @@ export const SAX_CHART_KEYS: readonly ChartKey[] = [
 ];
 
 /** The lines of the drawing that are not keys. */
-export const SAX_CHART_LINES: readonly Omit<ChartKey, 'hand' | 'number'>[] = [
+const SAX_CHART_LINES: readonly ChartLine[] = [
   { d: 'm94.541 135.98h10.158', matrix: [1, 0, 0, 1, -72.667, -68.735], strokeWidth: 0.52917 },
 ];
+
+/** The drawing of the alto saxophone's keys. */
+export const ALTO_SAXOPHONE_DRAWING: ChartDrawing = Object.freeze({
+  width: SAX_CHART_WIDTH,
+  height: SAX_CHART_HEIGHT,
+  keys: SAX_CHART_KEYS,
+  lines: SAX_CHART_LINES,
+});

@@ -1,5 +1,5 @@
 /**
- * The tuning menu of a stringed instrument, as both apps show it under a
+ * The tuning menu of a stringed instrument, as every app shows it under a
  * fretboard: the tunings of the library, and a field for one of the user's own.
  *
  * It is drawn into the page of the app that uses it, and keeps no state: the

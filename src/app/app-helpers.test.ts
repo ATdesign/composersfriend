@@ -5,6 +5,7 @@ import {
   commentForKey,
   keyInComments,
   presetFor,
+  rangeOfChords,
   tuningOptions,
 } from './app-helpers.ts';
 
@@ -88,5 +89,29 @@ describe('chordLabeller', () => {
     expect(chordLabeller(styleSpelling('sharps'))({ root: 10, quality: 'min', octave: 2 })).toBe(
       'A♯ min',
     );
+  });
+});
+
+describe('rangeOfChords', () => {
+  it('finds the lowest and the highest note that sounds in a run of chords', () => {
+    const steps = [
+      { payload: { root: 0, quality: 'maj', octave: 3 } as const },
+      { payload: { root: 7, quality: 'dom13', octave: 3 } as const },
+      { payload: { root: 9, quality: 'min', octave: 2 } as const },
+    ];
+
+    // From the A of A minor in octave 2 to the E on top of G thirteen.
+    expect(rangeOfChords(steps)).toEqual({ lowest: 45, highest: 76 });
+  });
+
+  it('is the chord itself for one chord', () => {
+    expect(rangeOfChords([{ payload: { root: 0, quality: 'maj', octave: 4 } }])).toEqual({
+      lowest: 60,
+      highest: 67,
+    });
+  });
+
+  it('has neither end for no chords', () => {
+    expect(rangeOfChords([])).toEqual({ lowest: null, highest: null });
   });
 });

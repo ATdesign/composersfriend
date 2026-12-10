@@ -18,6 +18,8 @@
  *   --cf-range                       the chosen stretch of frets on the slider
  *   --cf-white-key, --cf-black-key, --cf-key-line
  *   --cf-ring, --cf-ring-ink         the dark ring of the circle of fifths and the text on it
+ *   --cf-left-hand, --cf-right-hand  a pressed key of a fingering chart, by the hand that presses it
+ *   --cf-out-of-range                the keys of a fingering chart for a note the instrument has not got
  *
  * Every drawing has a fixed size in its own units and is scaled by CSS to the
  * width of the element, so an element needs no size of its own.

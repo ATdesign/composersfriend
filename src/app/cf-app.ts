@@ -23,6 +23,7 @@ import {
 } from 'lit';
 import type { AudioEngine } from '../audio/engine.ts';
 import {
+  activeSequence,
   CHORD_DEFAULT_OCTAVE,
   type ChordPayload,
   type ChordQualityId,
@@ -32,14 +33,17 @@ import {
   createSession,
   createStore,
   findStep,
+  formatFraction,
   type InstrumentBus,
   type PitchClass,
   type PitchSpelling,
   pitchClassOfSpelled,
   type Session,
+  type Step,
   type Store,
   showPlayhead,
   showSelection,
+  spellPitchClassIn,
   type Unsubscribe,
 } from '../core/index.ts';
 import {
@@ -53,6 +57,8 @@ import {
   chordLabeller,
   commentForKey,
   keyInComments,
+  type NoteRange,
+  rangeOfChords,
   type StringInstrument,
 } from './app-helpers.ts';
 import {
@@ -62,7 +68,7 @@ import {
   optionStyles,
   soundOptions,
 } from './audio-options.ts';
-import { pageStyles, section } from './page-frame.ts';
+import { appLinks, pageStyles, section } from './page-frame.ts';
 import { takesSpaceBar } from './space-bar.ts';
 import {
   type TuningState,
@@ -77,6 +83,18 @@ const TUNING_AT_START: Readonly<Record<StringInstrument, string>> = {
   guitar: 'E2A2D3G3B3E4',
   bass: 'E1A1D2G2',
 };
+
+/** How the cards of the sequence name a chord and draw it, and what that was worked out for. */
+interface CardParts {
+  readonly spelling: PitchSpelling;
+  readonly range: NoteRange;
+  readonly label: (payload: ChordPayload) => string;
+  readonly picture: (step: Step<ChordPayload>) => TemplateResult;
+}
+
+function sameRange(a: NoteRange, b: NoteRange): boolean {
+  return a.lowest === b.lowest && a.highest === b.highest;
+}
 
 export class CfApp extends LitElement {
   static override properties: PropertyDeclarations = {
@@ -105,10 +123,7 @@ export class CfApp extends LitElement {
 
   #stopListening: Unsubscribe[] = [];
   /** The way cards are named at the moment, and the spelling it was made for. */
-  #labels: {
-    readonly spelling: PitchSpelling;
-    readonly of: (payload: ChordPayload) => string;
-  } | null = null;
+  #cards: CardParts | null = null;
 
   constructor() {
     super();
@@ -169,6 +184,8 @@ export class CfApp extends LitElement {
           selected = state.selectedStepId;
           this.#showSelectedInBuilder();
         }
+        // The staves of the cards make room for the notes of the whole sequence, which may have changed.
+        redraw();
       }),
       this.bus.key.subscribe(redraw),
       this.bus.display.subscribe(redraw),
@@ -263,22 +280,43 @@ export class CfApp extends LitElement {
   // -------------------------------------------------------------------------
 
   /**
-   * How chords are named on the cards: as the key on the bus writes them. The
-   * function is a new one only when the spelling is, so the sequencer is not
-   * handed a change on every drawing.
+   * How a card names its chord and writes it on a staff. Chords are named and
+   * written as the key on the bus spells their roots, and every staff makes
+   * room for the lowest and the highest note of the whole sequence, so that
+   * all cards are alike. The two functions are new ones only when the
+   * spelling or that range is, so the sequencer is not handed a change on
+   * every drawing.
    */
-  #cardLabels(): (payload: ChordPayload) => string {
+  #cardParts(): CardParts {
     const spelling = this.bus.display.get().spelling;
-    if (this.#labels?.spelling !== spelling) {
-      this.#labels = { spelling, of: chordLabeller(spelling) };
+    const range = rangeOfChords(activeSequence(this.store.getState()).steps);
+    if (this.#cards?.spelling !== spelling || !sameRange(this.#cards.range, range)) {
+      this.#cards = {
+        spelling,
+        range,
+        label: chordLabeller(spelling),
+        picture: (step) => html`
+          <cf-staff-chord
+            .root=${spellPitchClassIn(spelling, step.payload.root)}
+            .quality=${step.payload.quality}
+            .octave=${step.payload.octave}
+            .length=${formatFraction(step.duration)}
+            .rest=${step.rest}
+            .lowest=${range.lowest}
+            .highest=${range.highest}
+          ></cf-staff-chord>
+        `,
+      };
     }
-    return this.#labels.of;
+    return this.#cards;
   }
 
   protected override render(): TemplateResult {
     const { bus, store } = this;
+    const cards = this.#cardParts();
     return html`
       <h1>Composer's Friend</h1>
+      ${appLinks('composer', './')}
       ${section(
         'Circle of Fifths',
         html`<cf-circle-of-fifths class="centred" style="max-width: 596px" .bus=${bus}></cf-circle-of-fifths>`,
@@ -307,12 +345,12 @@ export class CfApp extends LitElement {
       ${section(
         'Chord Player',
         html`<cf-sequencer
-          class="centred"
-          style="max-width: 720px"
+          style="--cf-card-picture-width: 208px"
           .store=${store}
           .session=${this.session}
           .fields=${[CHORD_OCTAVE_FIELD]}
-          .labelOf=${this.#cardLabels()}
+          .labelOf=${cards.label}
+          .cardPicture=${cards.picture}
           .comment=${commentForKey(bus.key.get())}
           @cf-sequence-import=${(event: CustomEvent<SequenceImportDetail>) => this.#onImport(event)}
         ></cf-sequencer>`,

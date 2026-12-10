@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { duration, type Fraction, parseNoteName, styleSpelling } from '../../core/index.ts';
-import { FLAT, SHARP } from './glyphs.ts';
+import {
+  duration,
+  type Fraction,
+  type Key,
+  keySpelling,
+  parseKey,
+  parseNoteName,
+  styleSpelling,
+} from '../../core/index.ts';
+import { DOUBLE_SHARP, FLAT, SHARP } from './glyphs.ts';
 import {
   flagCount,
   ledgerSteps,
   lengthMark,
   noteValueOf,
+  staffFrame,
   staffLineYs,
   staffStep,
   stepY,
@@ -20,6 +29,14 @@ function pitch(name: string): number {
   const found = parseNoteName(name);
   if (found === null) {
     throw new Error(`"${name}" is not a note`);
+  }
+  return found;
+}
+
+function keyNamed(text: string): Key {
+  const found = parseKey(text);
+  if (found === null) {
+    throw new Error(`"${text}" is not a key`);
   }
   return found;
 }
@@ -72,6 +89,59 @@ describe('places on the staff', () => {
     expect(ledgerSteps(-2)).toEqual([-2]);
     expect(ledgerSteps(-3)).toEqual([-2]);
     expect(ledgerSteps(-7)).toEqual([-2, -4, -6]);
+  });
+});
+
+describe('staffFrame', () => {
+  it('is the usual frame when no note is named', () => {
+    expect(staffFrame(null, null)).toEqual({ top: 0, height: 60 });
+  });
+
+  it('stays the usual frame for notes that lie around the staff', () => {
+    expect(staffFrame(pitch('C4'), pitch('G5'))).toEqual({ top: 0, height: 60 });
+  });
+
+  it('grows upward for the flute, whose high C lies five ledger lines above the staff', () => {
+    const frame = staffFrame(pitch('C4'), pitch('C7'));
+
+    expect(frame).toEqual({ top: -9, height: 69 });
+    // The head of that C, and the room a flat before a note up there needs.
+    expect(written('C7').head.y).toBe(0);
+    expect(written('C7').ledgers).toHaveLength(5);
+  });
+
+  it('leaves room for the highest note written as a flat, which stands one place higher', () => {
+    // F sharp 6, the top of the alto saxophone, is G flat 6 in flat keys.
+    const frame = staffFrame(pitch('A#3'), pitch('F#6'));
+
+    expect(written('F#6', duration(1, 4), FLATS).head.y).toBe(6);
+    expect(frame).toEqual({ top: -3, height: 63 });
+  });
+
+  it('grows downward for notes far under the staff', () => {
+    expect(staffFrame(pitch('E2'), null)).toEqual({ top: 0, height: 80 });
+    expect(staffFrame(pitch('E2'), pitch('C7'))).toEqual({ top: -9, height: 89 });
+  });
+
+  it('takes one end without the other', () => {
+    expect(staffFrame(null, pitch('C7'))).toEqual({ top: -9, height: 69 });
+  });
+
+  it('leaves room for a top B or E that a key writes as C flat or F flat, one place higher', () => {
+    // B6 lies at y 2; as C flat 7 it lies at 0, like the C above it.
+    expect(written('B6').head.y).toBe(2);
+    expect(staffFrame(null, pitch('B6'))).toEqual(staffFrame(null, pitch('C7')));
+    // E6 lies at y 10, F flat 6 at 8.
+    expect(staffFrame(null, pitch('E6'))).toEqual({ top: -1, height: 61 });
+  });
+
+  it('leaves room for a bottom note that a key writes one place lower: a B sharp, or a double sharp', () => {
+    // C3 lies at y 56; as B sharp 2 it lies at 58.
+    expect(written('C3').head.y).toBe(56);
+    expect(staffFrame(pitch('C3'), null)).toEqual({ top: 0, height: 72 });
+    // G3 lies at y 48; as the F double sharp of G sharp minor it lies at 50.
+    expect(staffFrame(pitch('G3'), null)).toEqual({ top: 0, height: 64 });
+    expect(written('G3', duration(1, 4), keySpelling(keyNamed('G# minor'))).head.y).toBe(50);
   });
 });
 
@@ -146,13 +216,55 @@ describe('writtenNote', () => {
   });
 
   it('writes a sharp before a note of a black key, or a flat when the spelling asks for flats', () => {
-    expect(written('F#4').accidental?.glyph).toBe(SHARP);
-    expect(written('F#4', duration(1, 4), FLATS).accidental?.glyph).toBe(FLAT);
+    const signs = (note: ReturnType<typeof written>) => note.accidentals.map((sign) => sign.glyph);
+
+    expect(signs(written('F#4'))).toEqual([SHARP]);
+    expect(signs(written('F#4', duration(1, 4), FLATS))).toEqual([FLAT]);
     expect(written('F#4', duration(1, 4), FLATS).head.y).toBe(stepY(6));
-    expect(written('F4').accidental).toBeNull();
-    const sharp = written('F#4').accidental;
+    expect(written('F4').accidentals).toEqual([]);
+    const [sharp] = written('F#4').accidentals;
     expect((sharp?.x ?? Number.NaN) + SHARP.width * (sharp?.scale ?? 1)).toBeLessThan(
       written('F#4').head.x,
+    );
+  });
+
+  it('writes the raised seventh of G sharp minor as an F with a double sharp, which is what it is', () => {
+    const inGSharpMinor = keySpelling(keyNamed('G# minor'));
+
+    const note = written('G4', duration(1, 4), inGSharpMinor);
+    const [sign] = note.accidentals;
+
+    // On the place of F, the bottom space, with one sign: neither a plain G nor an F sharp.
+    expect(note.head.y).toBe(stepY(7));
+    expect(note.accidentals.map((each) => each.glyph)).toEqual([DOUBLE_SHARP]);
+    // The cross sits with its middle on the place of the note, clear of the head.
+    expect((sign?.y ?? Number.NaN) + (DOUBLE_SHARP.height * (sign?.scale ?? 1)) / 2).toBeCloseTo(
+      note.head.y,
+      6,
+    );
+    expect((sign?.x ?? Number.NaN) + DOUBLE_SHARP.width * (sign?.scale ?? 1)).toBeLessThan(
+      note.head.x,
+    );
+    // The other notes of the key keep their single sharps.
+    expect(
+      written('G#4', duration(1, 4), inGSharpMinor).accidentals.map((each) => each.glyph),
+    ).toEqual([SHARP]);
+  });
+
+  it('writes two flats side by side for a note two semitones under its letter', () => {
+    // No key of the circle asks for it, but a spelling may: A written as B double flat.
+    const withDoubleFlat = FLATS.map((spelled, pitchClass) =>
+      pitchClass === 9 ? { letter: 'B' as const, alteration: -2 } : spelled,
+    );
+
+    const note = written('A4', duration(1, 4), withDoubleFlat);
+    const [nearer, farther] = note.accidentals;
+
+    expect(note.head.y).toBe(stepY(4));
+    expect(note.accidentals.map((each) => each.glyph)).toEqual([FLAT, FLAT]);
+    expect(farther?.x).toBeLessThan(nearer?.x ?? Number.NaN);
+    expect((farther?.x ?? Number.NaN) + FLAT.width * (farther?.scale ?? 1)).toBeLessThan(
+      nearer?.x ?? Number.NaN,
     );
   });
 
